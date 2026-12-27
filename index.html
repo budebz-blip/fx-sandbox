@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>FX Sandbox</title>
   <style>
     * {
@@ -11,80 +11,500 @@
       padding: 0;
     }
 
-    body {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 2rem;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-      color: #f8fafc;
-    }
-
-    main {
-      max-width: 560px;
+    html, body {
       width: 100%;
-      padding: 2.5rem;
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
-      text-align: center;
+      height: 100%;
+      overflow: hidden;
+      background: #4e3f32;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
 
-    .badge {
-      display: inline-block;
-      margin-bottom: 1rem;
-      padding: 0.3rem 0.75rem;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      background: rgba(56, 189, 248, 0.15);
-      color: #7dd3fc;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-    }
-
-    h1 {
-      font-size: 2.25rem;
-      font-weight: 700;
-      margin-bottom: 0.75rem;
-      letter-spacing: -0.02em;
-    }
-
-    p {
-      color: #cbd5e1;
-      line-height: 1.6;
-      margin-bottom: 1.5rem;
-    }
-
-    a {
-      display: inline-block;
-      padding: 0.65rem 1.25rem;
-      border-radius: 8px;
-      background: #38bdf8;
-      color: #0f172a;
-      font-weight: 600;
-      text-decoration: none;
-      transition: background 0.15s ease;
-    }
-
-    a:hover {
-      background: #7dd3fc;
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      touch-action: none;
     }
   </style>
 </head>
 <body>
-  <main>
-    <span class="badge">Live on GitHub Pages</span>
-    <h1>FX Sandbox</h1>
-    <p>
-      Welcome! This simple starter page is deployed automatically from the
-      <code>main</code> branch of <code>budebz-blip/fx-sandbox</code>.
-    </p>
-    <a href="https://github.com/budebz-blip/fx-sandbox">View Repository</a>
-  </main>
+  <canvas id="game"></canvas>
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+
+      // View & world settings (slight top-down angle via vertical foreshortening)
+      const VIEW_SCALE_Y = 0.80;
+      const TILE_SIZE = 384;
+      const MOVE_SPEED = 230; // world units / second
+      const DEADZONE = 14;    // px from center where touch won't jitter
+
+      let vw = 0;
+      let vh = 0;
+      let dpr = 1;
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        vw = window.innerWidth;
+        vh = window.innerHeight;
+        canvas.width = Math.round(vw * dpr);
+        canvas.height = Math.round(vh * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      // Load seamless rugged earth ground texture
+      const groundImg = new Image();
+      let groundReady = false;
+      groundImg.onload = () => {
+        groundReady = true;
+      };
+      groundImg.src = "./assets/ground_earth.jpg";
+
+      // World state (camera is always locked to player so character stays centered)
+      const player = {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        dirX: 0,
+        dirY: 1,
+        angle: Math.PI / 2,
+        speedRatio: 0, // 0..1 smooth blend between idle and walk
+        walkPhase: 0,
+        idleTime: 0,
+        scarfX: 0,
+        scarfY: 0,
+      };
+
+      // Pointer / touch input (single active pointer moves character from center toward touch)
+      const input = {
+        active: false,
+        pointerId: null,
+        screenX: 0,
+        screenY: 0,
+      };
+
+      function startPointer(e) {
+        if (input.active) return;
+        input.active = true;
+        input.pointerId = e.pointerId;
+        input.screenX = e.clientX;
+        input.screenY = e.clientY;
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+
+      function movePointer(e) {
+        if (!input.active || e.pointerId !== input.pointerId) return;
+        input.screenX = e.clientX;
+        input.screenY = e.clientY;
+      }
+
+      function endPointer(e) {
+        if (e.pointerId !== input.pointerId) return;
+        input.active = false;
+        input.pointerId = null;
+      }
+
+      canvas.addEventListener("pointerdown", startPointer);
+      canvas.addEventListener("pointermove", movePointer);
+      canvas.addEventListener("pointerup", endPointer);
+      canvas.addEventListener("pointercancel", endPointer);
+      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      // Drawing helpers for articulated rigged limbs
+      function drawCapsule(x1, y1, x2, y2, width, color, outline) {
+        ctx.lineCap = "round";
+        if (outline) {
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = width + 3.2;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+
+      function drawRoundedRect(x, y, w, h, r, fill, stroke, strokeW = 1.8) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = strokeW;
+          ctx.stroke();
+        }
+      }
+
+      // Draw scrolling rugged earth floor (foreshortened slightly for 3/4 top-down angle)
+      function drawGround() {
+        const tileW = TILE_SIZE;
+        const tileH = TILE_SIZE * VIEW_SCALE_Y;
+
+        if (!groundReady) {
+          ctx.fillStyle = "#6e5a46";
+          ctx.fillRect(0, 0, vw, vh);
+          return;
+        }
+
+        const camScreenX = player.x;
+        const camScreenY = player.y * VIEW_SCALE_Y;
+
+        // Positive modulo wrap so tiles cover the viewport seamlessly in all quadrants
+        const offsetX = ((camScreenX % tileW) + tileW) % tileW;
+        const offsetY = ((camScreenY % tileH) + tileH) % tileH;
+
+        const startX = -offsetX - tileW;
+        const startY = -offsetY - tileH;
+
+        for (let y = startY; y < vh + tileH; y += tileH) {
+          for (let x = startX; x < vw + tileW; x += tileW) {
+            ctx.drawImage(groundImg, Math.floor(x), Math.floor(y), tileW + 1, tileH + 1);
+          }
+        }
+      }
+
+      // Rigged 3/4 top-down character centered at (cx, cy) = ground contact point
+      function drawCharacter(cx, cy) {
+        const s = player.speedRatio;
+        const p = player.walkPhase;
+        const idleBreath = Math.sin(player.idleTime * 2.6) * (1 - s);
+
+        // Facing breakdown
+        const fx = player.dirX;
+        const fy = player.dirY;
+        const absX = Math.abs(fx);
+        const absY = Math.abs(fy);
+
+        // Primary view: side (3/4), front (down), back (up)
+        const isSide = absX > absY * 0.85;
+        const facingSign = fx >= 0 ? 1 : -1;
+        const isBack = !isSide && fy < 0;
+
+        // Stride cycle signals
+        const legSin = Math.sin(p) * s;
+        const legCos = Math.cos(p) * s;
+        const oppSin = Math.sin(p + Math.PI) * s;
+        const oppCos = Math.cos(p + Math.PI) * s;
+
+        // Vertical bob (double frequency of stride) + idle breathing
+        const bob = Math.abs(Math.sin(p)) * 4.5 * s + idleBreath * 1.4;
+        const tilt = fx * 0.08 * s;
+
+        // Palette
+        const outline = "#1e1a17";
+        const skin = "#f0c8a0";
+        const hair = "#3b2820";
+        const tunic = "#3a6ea5";
+        const tunicShade = "#2b5480";
+        const scarf = "#d95d39";
+        const pants = "#3e3a38";
+        const boot = "#241b16";
+        const pack = "#7f5539";
+        const packShade = "#5c3c27";
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // 1. Soft elliptical ground contact shadow (squished for slight angle)
+        const shadowScale = 1 - Math.abs(Math.sin(p)) * 0.08 * s;
+        ctx.fillStyle = "rgba(18, 12, 8, 0.38)";
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 22 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle lean & bounce rig root
+        ctx.translate(0, -bob);
+        ctx.rotate(tilt);
+
+        // Hip & shoulder anchor heights relative to feet at (0, 0)
+        const hipY = -20;
+        const shoulderY = -43;
+        const headY = -57;
+
+        // Draw helper for one articulated leg (hip -> knee -> boot)
+        function drawLeg(hipX, swing, lift) {
+          const liftY = Math.max(0, lift) * 6.5;
+          let footX, footY, kneeX, kneeY;
+
+          if (isSide) {
+            const strideX = swing * 12;
+            footX = hipX + strideX * facingSign;
+            footY = -liftY;
+            kneeX = (hipX + footX) * 0.5 + 3.5 * facingSign * Math.max(0.2, Math.abs(swing));
+            kneeY = (hipY + footY) * 0.5 - liftY * 0.35;
+          } else {
+            const strideY = swing * 6.5 * (isBack ? -1 : 1);
+            footX = hipX;
+            footY = strideY - liftY;
+            kneeX = hipX;
+            kneeY = (hipY + footY) * 0.5 - liftY * 0.25;
+          }
+
+          // Upper leg
+          drawCapsule(hipX, hipY, kneeX, kneeY, 8.5, pants, outline);
+          // Lower leg
+          drawCapsule(kneeX, kneeY, footX, footY - 2, 7.5, pants, outline);
+          // Boot
+          ctx.fillStyle = boot;
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          const bx = isSide ? footX + 3.5 * facingSign : footX;
+          ctx.ellipse(bx, footY - 1, isSide ? 7.5 : 5.5, 4.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Draw helper for one articulated arm (shoulder -> elbow -> hand)
+        function drawArm(shX, swing, isFar) {
+          const armCol = isFar ? tunicShade : tunic;
+          let handX, handY, elbowX, elbowY;
+
+          if (isSide) {
+            const swingX = swing * 11 * facingSign;
+            handX = shX + swingX;
+            handY = shoulderY + 20 - Math.abs(swing) * 3.5;
+            elbowX = (shX + handX) * 0.5 - 2.5 * facingSign;
+            elbowY = shoulderY + 10.5;
+          } else {
+            const swingY = swing * 7.5 * (isBack ? -1 : 1);
+            handX = shX + (shX > 0 ? 3 : -3);
+            handY = shoulderY + 19 + swingY;
+            elbowX = shX + (shX > 0 ? 2 : -2);
+            elbowY = shoulderY + 10 + swingY * 0.4;
+          }
+
+          drawCapsule(shX, shoulderY + 2, elbowX, elbowY, 7, armCol, outline);
+          drawCapsule(elbowX, elbowY, handX, handY, 6, armCol, outline);
+
+          // Hand
+          ctx.fillStyle = skin;
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(handX, handY, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Trailing scarf cloth (2-segment lag behind movement)
+        function drawScarfTail() {
+          const tailX = -fx * (12 + 6 * s) + player.scarfX * 0.55;
+          const tailY = shoulderY + 13 - fy * 4 + Math.sin(p * 2) * 2.5 * s;
+          drawCapsule(
+            isSide ? -4 * facingSign : 0,
+            shoulderY + 2,
+            tailX,
+            tailY,
+            7,
+            scarf,
+            outline
+          );
+        }
+
+        // Backpack helper (visible from back and peeking from side)
+        function drawPack() {
+          if (isSide) {
+            const px = -12 * facingSign;
+            drawRoundedRect(px - 5, shoulderY + 2, 10, 20, 4, pack, outline, 1.8);
+          } else if (isBack) {
+            drawRoundedRect(-11, shoulderY + 2, 22, 21, 5, pack, outline, 1.8);
+            drawRoundedRect(-11, shoulderY + 2, 22, 7, 3, packShade, outline, 1.4);
+          }
+        }
+
+        // Torso helper
+        function drawTorso() {
+          const tw = isSide ? 18 : 24;
+          drawRoundedRect(-tw / 2, shoulderY - 1, tw, 24, 7, tunic, outline, 2);
+          // Belt
+          drawRoundedRect(-tw / 2, hipY - 5, tw, 5.5, 2, "#4a3325", outline, 1.5);
+          // Belt buckle (front only)
+          if (!isBack && !isSide) {
+            ctx.fillStyle = "#e0b354";
+            ctx.fillRect(-3.2, hipY - 4.4, 6.4, 4.3);
+          }
+          // Scarf collar
+          drawCapsule(-tw / 2 + 2, shoulderY + 1, tw / 2 - 2, shoulderY + 1, 7.5, scarf, outline);
+        }
+
+        // Head helper (with hair & directional eyes)
+        function drawHead() {
+          // Head base
+          ctx.fillStyle = skin;
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, headY, 12.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Hair cap
+          ctx.fillStyle = hair;
+          ctx.beginPath();
+          if (isBack) {
+            ctx.arc(0, headY - 1, 13, 0, Math.PI * 2);
+          } else if (isSide) {
+            ctx.arc(-1.5 * facingSign, headY - 2, 12.8, Math.PI * 0.65, Math.PI * 2.05);
+            if (facingSign < 0) {
+              ctx.closePath();
+              ctx.beginPath();
+              ctx.arc(1.5, headY - 2, 12.8, Math.PI * 0.95, Math.PI * 2.35);
+            }
+          } else {
+            ctx.arc(0, headY - 2.5, 12.8, Math.PI * 0.95, Math.PI * 2.05);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = outline;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          // Eyes
+          if (!isBack) {
+            ctx.fillStyle = "#1b1512";
+            if (isSide) {
+              ctx.beginPath();
+              ctx.arc(6.2 * facingSign, headY + 1.5, 1.9, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.beginPath();
+              ctx.arc(-4.2, headY + 1.5, 1.8, 0, Math.PI * 2);
+              ctx.arc(4.2, headY + 1.5, 1.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Depth-sorted render order based on facing direction
+        if (isSide) {
+          drawScarfTail();
+          drawArm(-3 * facingSign, oppSin, true);   // far arm
+          drawLeg(-3 * facingSign, legSin, legCos); // far leg
+          drawPack();
+          drawTorso();
+          drawLeg(3 * facingSign, oppSin, oppCos);  // near leg
+          drawHead();
+          drawArm(3 * facingSign, legSin, false);   // near arm
+        } else if (isBack) {
+          drawLeg(-6.5, legSin, legCos);
+          drawLeg(6.5, oppSin, oppCos);
+          drawArm(-13.5, oppSin, false);
+          drawArm(13.5, legSin, false);
+          drawTorso();
+          drawPack();
+          drawScarfTail();
+          drawHead();
+        } else {
+          drawScarfTail();
+          drawLeg(-6.5, legSin, legCos);
+          drawLeg(6.5, oppSin, oppCos);
+          drawArm(-13.5, oppSin, false);
+          drawArm(13.5, legSin, false);
+          drawTorso();
+          drawHead();
+        }
+
+        ctx.restore();
+      }
+
+      // Subtle touch feedback indicator at active pointer location
+      function drawTouchIndicator() {
+        if (!input.active) return;
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(input.screenX, input.screenY, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+        ctx.beginPath();
+        ctx.arc(input.screenX, input.screenY, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Main loop
+      let lastTime = performance.now();
+
+      function frame(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        const cx = vw * 0.5;
+        const cy = vh * 0.5;
+
+        let targetVX = 0;
+        let targetVY = 0;
+
+        if (input.active) {
+          const dx = input.screenX - cx;
+          // Convert screen Y offset back to world Y space for true directional feel
+          const dy = (input.screenY - cy) / VIEW_SCALE_Y;
+          const dist = Math.hypot(dx, input.screenY - cy);
+
+          if (dist > DEADZONE) {
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = dx / len;
+            const ny = dy / len;
+            targetVX = nx * MOVE_SPEED;
+            targetVY = ny * MOVE_SPEED;
+            player.dirX = nx;
+            player.dirY = ny;
+            player.angle = Math.atan2(ny, nx);
+          }
+        }
+
+        // Smooth acceleration / deceleration
+        const accel = input.active ? 14 : 12;
+        player.vx += (targetVX - player.vx) * Math.min(1, accel * dt);
+        player.vy += (targetVY - player.vy) * Math.min(1, accel * dt);
+
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+
+        const speed = Math.hypot(player.vx, player.vy);
+        player.speedRatio = Math.min(1, speed / MOVE_SPEED);
+
+        if (player.speedRatio > 0.04) {
+          player.walkPhase += dt * (4.5 + 8.0 * player.speedRatio);
+        } else {
+          player.idleTime += dt;
+        }
+
+        // Simple spring-lag for scarf sway
+        const targetScarfX = -player.vx * 0.05;
+        const targetScarfY = -player.vy * 0.05;
+        player.scarfX += (targetScarfX - player.scarfX) * Math.min(1, 9 * dt);
+        player.scarfY += (targetScarfY - player.scarfY) * Math.min(1, 9 * dt);
+
+        drawGround();
+        drawTouchIndicator();
+        drawCharacter(cx, cy);
+
+        requestAnimationFrame(frame);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
 </body>
 </html>
