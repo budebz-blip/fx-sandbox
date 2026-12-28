@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>FX Sandbox</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Terrain Creator</title>
   <style>
     * {
       box-sizing: border-box;
@@ -15,490 +15,900 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #4e3f32;
+      background: #072838;
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     canvas {
-      display: block;
+      position: fixed;
+      inset: 0;
       width: 100%;
       height: 100%;
-      cursor: pointer;
+      display: block;
       touch-action: none;
+    }
+
+    #overlay {
+      pointer-events: none;
+    }
+
+    .toolbar {
+      position: fixed;
+      left: 50%;
+      bottom: max(16px, env(safe-area-inset-bottom, 16px));
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(8, 26, 36, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      color: #eef6f9;
+      z-index: 10;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.08);
+      color: #dbeaf0;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .btn.active {
+      background: #e6c37a;
+      color: #1c241b;
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    .btn.reset {
+      background: rgba(220, 90, 75, 0.22);
+      color: #ffd6d1;
+    }
+
+    .btn.reset:hover {
+      background: rgba(220, 90, 75, 0.36);
+    }
+
+    .sep {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.18);
+      margin: 0 2px;
+    }
+
+    .size-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: rgba(238, 246, 249, 0.85);
+      padding: 0 4px;
+    }
+
+    input[type="range"] {
+      width: 78px;
+      accent-color: #e6c37a;
+      cursor: pointer;
+    }
+
+    .hint {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top, 14px));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(8, 26, 36, 0.56);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(240, 249, 255, 0.9);
+      font-size: 12.5px;
+      letter-spacing: 0.01em;
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+      z-index: 10;
+      white-space: nowrap;
+    }
+
+    .hint.hidden {
+      opacity: 0;
+    }
+
+    @media (max-width: 480px) {
+      .toolbar {
+        gap: 6px;
+        padding: 7px 10px;
+      }
+      .btn {
+        font-size: 12px;
+        padding: 6px 10px;
+      }
+      input[type="range"] {
+        width: 58px;
+      }
     }
   </style>
 </head>
 <body>
-  <canvas id="game"></canvas>
+  <canvas id="gl"></canvas>
+  <canvas id="overlay"></canvas>
+
+  <div id="hint" class="hint">Draw anywhere to raise terrain</div>
+
+  <div class="toolbar" role="toolbar" aria-label="Terrain controls">
+    <button id="btnRaise" class="btn active" type="button">Raise</button>
+    <button id="btnLower" class="btn" type="button">Lower</button>
+    <div class="sep"></div>
+    <label class="size-wrap" for="brushSize">
+      <span>Size</span>
+      <input id="brushSize" type="range" min="18" max="90" value="44" />
+    </label>
+    <div class="sep"></div>
+    <button id="btnReset" class="btn reset" type="button">Reset</button>
+  </div>
+
   <script>
     (() => {
-      const canvas = document.getElementById("game");
-      const ctx = canvas.getContext("2d");
+      const glCanvas = document.getElementById("gl");
+      const overlayCanvas = document.getElementById("overlay");
+      const octx = overlayCanvas.getContext("2d");
 
-      // View & world settings (slight top-down angle via vertical foreshortening)
-      const VIEW_SCALE_Y = 0.80;
-      const TILE_SIZE = 384;
-      const MOVE_SPEED = 230; // world units / second
-      const DEADZONE = 14;    // px from center where touch won't jitter
+      const hintEl = document.getElementById("hint");
+      const btnRaise = document.getElementById("btnRaise");
+      const btnLower = document.getElementById("btnLower");
+      const brushSizeInput = document.getElementById("brushSize");
+      const btnReset = document.getElementById("btnReset");
 
-      let vw = 0;
-      let vh = 0;
+      // Elevation thresholds (0..1)
+      const WATER_LEVEL = 0.28;
+      const SAND_MAX = 0.37;
+      const EARTH_MAX = 0.46;
+      const GRASS_MAX = 0.59;
+      const FOREST_MAX = 0.72;
+      const MOUNTAIN_MAX = 0.85;
+
+      // Heightfield resolution (16-bit packed into RGBA R+G for silky-smooth contours)
+      const GRID_W = 256;
+      const GRID_H = 256;
+      const heightData = new Float32Array(GRID_W * GRID_H);
+      const texData = new Uint8Array(GRID_W * GRID_H * 4);
+      let heightDirty = true;
+
+      let vw = 1;
+      let vh = 1;
       let dpr = 1;
 
+      // Tool state
+      let mode = 1; // 1 = raise, -1 = lower
+      let brushRadiusPx = Number(brushSizeInput.value);
+      let hasPainted = false;
+
+      // Pointer state
+      const pointer = {
+        active: false,
+        hovering: false,
+        id: null,
+        x: 0,
+        y: 0,
+        lastX: 0,
+        lastY: 0,
+      };
+
+      // --- WebGL setup ---
+      const gl = glCanvas.getContext("webgl", {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        preserveDrawingBuffer: false,
+      }) || glCanvas.getContext("experimental-webgl");
+
+      if (!gl) {
+        hintEl.textContent = "WebGL is required for the water & terrain shader.";
+        return;
+      }
+
+      const vertSrc = `
+        attribute vec2 aPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = aPos * 0.5 + 0.5;
+          gl_Position = vec4(aPos, 0.0, 1.0);
+        }
+      `;
+
+      const fragSrc = `
+        precision highp float;
+
+        varying vec2 vUv;
+        uniform sampler2D uHeight;
+        uniform sampler2D uEarth;
+        uniform vec2 uGridSize;
+        uniform vec2 uResolution;
+        uniform float uTime;
+
+        const float WATER_LEVEL = 0.28;
+
+        // Cheap hashes
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        vec2 hash22(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.xx + p3.yz) * p3.zy);
+        }
+
+        float valueNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
+        // Unpack 16-bit height from R (high byte) and G (low byte)
+        float unpackH(vec2 rg) {
+          return (rg.r * 255.0 * 256.0 + rg.g * 255.0) / 65535.0;
+        }
+
+        // Smooth bilinear height sample (zero 8-bit contour stairstepping)
+        float sampleHeight(vec2 uv) {
+          vec2 p = clamp(uv, 0.0, 1.0) * uGridSize - 0.5;
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+
+          vec2 t00 = (i + vec2(0.5, 0.5)) / uGridSize;
+          vec2 t10 = (i + vec2(1.5, 0.5)) / uGridSize;
+          vec2 t01 = (i + vec2(0.5, 1.5)) / uGridSize;
+          vec2 t11 = (i + vec2(1.5, 1.5)) / uGridSize;
+
+          float h00 = unpackH(texture2D(uHeight, t00).rg);
+          float h10 = unpackH(texture2D(uHeight, t10).rg);
+          float h01 = unpackH(texture2D(uHeight, t01).rg);
+          float h11 = unpackH(texture2D(uHeight, t11).rg);
+
+          return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
+        }
+
+        // Fast Voronoi cellular caustic web (only evaluated on water pixels)
+        float causticVoronoi(vec2 p, float t) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          float minDist = 1.0;
+          for (int y = -1; y <= 1; y++) {
+            for (int x = -1; x <= 1; x++) {
+              vec2 n = vec2(float(x), float(y));
+              vec2 pt = hash22(i + n);
+              pt = 0.5 + 0.42 * sin(t + 6.28318 * pt);
+              vec2 diff = n + pt - f;
+              minDist = min(minDist, dot(diff, diff));
+            }
+          }
+          return pow(clamp(minDist, 0.0, 1.0), 1.65);
+        }
+
+        // Lightweight secondary caustic shimmer (no loops)
+        float causticWave(vec2 p, float t) {
+          float w = sin(p.x * 1.7 + sin(p.y * 1.3 + t)) + cos(p.y * 1.9 - sin(p.x * 1.5 - t * 0.8));
+          w = 1.0 - abs(w) * 0.5;
+          return pow(clamp(w, 0.0, 1.0), 4.0);
+        }
+
+        void main() {
+          // Flip Y so canvas Y=0 at top matches heightfield row 0
+          vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+          vec2 worldPx = uv * uResolution;
+          float aspect = uResolution.x / max(uResolution.y, 1.0);
+          vec2 aspectUv = vec2(uv.x * aspect, uv.y);
+
+          float h = sampleHeight(uv);
+
+          // Sample tiled earth texture for natural grit in earth/sand/rock
+          vec3 earthTex = texture2D(uEarth, aspectUv * 2.6).rgb;
+          float earthDetail = dot(earthTex, vec3(0.333)) - 0.42;
+
+          // Finite-difference normal from heightfield for sunlit 3D relief
+          vec2 eps = 1.5 / uGridSize;
+          float hR = sampleHeight(uv + vec2(eps.x, 0.0));
+          float hL = sampleHeight(uv - vec2(eps.x, 0.0));
+          float hD = sampleHeight(uv + vec2(0.0, eps.y));
+          float hU = sampleHeight(uv - vec2(0.0, eps.y));
+          vec3 normal = normalize(vec3((hL - hR) * 16.0, (hU - hD) * 16.0, 1.0));
+          vec3 lightDir = normalize(vec3(-0.62, -0.58, 0.53));
+          float diff = clamp(dot(normal, lightDir), 0.0, 1.0);
+          float slope = 1.0 - normal.z;
+
+          // Subtle organic micro-noise to break up contour rings
+          float n1 = valueNoise(worldPx * 0.045);
+          float n2 = valueNoise(worldPx * 0.14);
+          float hMod = h + (n1 - 0.5) * 0.018 + (n2 - 0.5) * 0.008;
+
+          // Terrain palette (ordered: beach sand -> earth -> grass -> forest -> mountain -> snow)
+          vec3 colSeabed  = mix(vec3(0.24, 0.31, 0.30), vec3(0.76, 0.69, 0.50), smoothstep(0.05, WATER_LEVEL, hMod));
+          colSeabed += earthDetail * 0.08;
+
+          vec3 colWetSand = vec3(0.74, 0.64, 0.44);
+          vec3 colSand    = vec3(0.92, 0.84, 0.62) + earthDetail * 0.10;
+          vec3 colEarth   = mix(vec3(0.56, 0.43, 0.31), earthTex * 1.15, 0.55);
+          vec3 colGrass   = mix(vec3(0.36, 0.62, 0.27), vec3(0.49, 0.72, 0.32), n1) + earthDetail * 0.05;
+          // Forest band with rich leafy canopy stipple
+          float canopy = valueNoise(worldPx * 0.11 + vec2(3.1, 7.4));
+          vec3 colForest  = mix(vec3(0.14, 0.34, 0.17), vec3(0.26, 0.49, 0.21), canopy * 0.75 + n2 * 0.25);
+          vec3 colRock    = mix(vec3(0.41, 0.39, 0.37), vec3(0.54, 0.50, 0.46), n2) + earthDetail * 0.16;
+          vec3 colSnow    = mix(vec3(0.84, 0.90, 0.95), vec3(0.98, 0.99, 1.00), diff);
+
+          // Blend elevation bands smoothly
+          vec3 terrain = colWetSand;
+          terrain = mix(terrain, colSand,   smoothstep(WATER_LEVEL, WATER_LEVEL + 0.032, hMod));
+          terrain = mix(terrain, colEarth,  smoothstep(0.355, 0.388, hMod));
+          terrain = mix(terrain, colGrass,  smoothstep(0.445, 0.482, hMod));
+          terrain = mix(terrain, colForest, smoothstep(0.575, 0.612, hMod));
+          terrain = mix(terrain, colRock,   smoothstep(0.705, 0.748, hMod + slope * 0.08));
+          terrain = mix(terrain, colSnow,   smoothstep(0.835, 0.875, hMod - slope * 0.05));
+
+          // Sunlit shading + gentle ambient occlusion in lower valleys
+          float light = 0.70 + 0.48 * diff;
+          float canopyBump = smoothstep(0.58, 0.64, hMod) * (1.0 - smoothstep(0.70, 0.76, hMod));
+          light *= (1.0 - canopyBump * (0.14 - canopy * 0.20));
+          terrain *= light;
+
+          if (h < WATER_LEVEL) {
+            float depth = WATER_LEVEL - h; // 0 at shore -> ~0.28 deep
+            float normDepth = clamp(depth / 0.26, 0.0, 1.0);
+
+            // Animated caustic coordinates warped slightly by slow water drift
+            vec2 flow = vec2(uTime * 0.045, -uTime * 0.032);
+            vec2 cUv = aspectUv * 12.0 + flow * 4.0;
+            float c1 = causticVoronoi(cUv, uTime * 1.15);
+            float c2 = causticWave(cUv * 1.4 - flow * 6.5, uTime * 1.35);
+            float caustics = c1 * 0.78 + c2 * 0.38;
+
+            // Brightest in crystal-clear shallows, softly fading into deep ocean
+            float causticFade = smoothstep(0.0, 0.025, depth) * exp(-depth * 7.5);
+            vec3 seabed = colSeabed * (0.76 + 0.32 * diff);
+            seabed += vec3(0.55, 0.92, 0.98) * caustics * causticFade * 1.05;
+
+            // Beer-Lambert-style transparent water absorption
+            vec3 shallowCol = vec3(0.11, 0.60, 0.68);
+            vec3 midCol     = vec3(0.04, 0.36, 0.52);
+            vec3 deepCol    = vec3(0.02, 0.14, 0.26);
+            vec3 waterTint  = mix(shallowCol, midCol, smoothstep(0.0, 0.45, normDepth));
+            waterTint = mix(waterTint, deepCol, smoothstep(0.35, 1.0, normDepth));
+
+            float alpha = 1.0 - exp(-depth * 11.5);
+            vec3 col = mix(seabed, waterTint, clamp(alpha * 0.88 + 0.08, 0.0, 0.94));
+
+            // Subtle surface ripples & sun glint
+            float r1 = valueNoise(aspectUv * 18.0 + vec2(uTime * 0.25, -uTime * 0.18));
+            float r2 = valueNoise(aspectUv * 29.0 - vec2(uTime * 0.19, uTime * 0.22));
+            float ripple = (r1 + r2) * 0.5;
+            float glint = smoothstep(0.68, 0.86, ripple) * (0.10 + 0.08 * (1.0 - normDepth));
+            col += vec3(0.75, 0.95, 1.0) * glint;
+
+            // Animated shoreline foam ribbons
+            float wave = sin(depth * 190.0 - uTime * 3.1 + n1 * 4.5);
+            float foam1 = smoothstep(0.022, 0.002, depth) * (0.75 + 0.25 * n2);
+            float foam2 = smoothstep(0.055, 0.015, depth) * smoothstep(0.55, 0.92, wave) * 0.42;
+            col = mix(col, vec3(0.93, 0.98, 1.0), clamp(foam1 + foam2, 0.0, 0.92));
+
+            gl_FragColor = vec4(col, 1.0);
+          } else {
+            // Subtle wet darkening right where waves lap the beach
+            float wetness = smoothstep(WATER_LEVEL + 0.022, WATER_LEVEL, h);
+            terrain = mix(terrain, terrain * vec3(0.80, 0.82, 0.84), wetness * 0.55);
+            gl_FragColor = vec4(terrain, 1.0);
+          }
+        }
+      `;
+
+      function compileShader(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          console.error(gl.getShaderInfoLog(s));
+        }
+        return s;
+      }
+
+      const program = gl.createProgram();
+      gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vertSrc));
+      gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fragSrc));
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        console.error(gl.getProgramInfoLog(program));
+      }
+      gl.useProgram(program);
+
+      // Full-screen quad
+      const quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+        gl.STATIC_DRAW
+      );
+      const aPos = gl.getAttribLocation(program, "aPos");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      // Uniforms
+      const uHeightLoc = gl.getUniformLocation(program, "uHeight");
+      const uEarthLoc = gl.getUniformLocation(program, "uEarth");
+      const uGridSizeLoc = gl.getUniformLocation(program, "uGridSize");
+      const uResolutionLoc = gl.getUniformLocation(program, "uResolution");
+      const uTimeLoc = gl.getUniformLocation(program, "uTime");
+
+      gl.uniform2f(uGridSizeLoc, GRID_W, GRID_H);
+
+      // Height texture (NEAREST because shader does 16-bit smooth bilinear unpack)
+      const heightTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, heightTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.uniform1i(uHeightLoc, 0);
+
+      // Earth texture (reuses generated ground_earth.jpg for crisp earth/rock grit)
+      const earthTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, earthTex);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        1,
+        1,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array([145, 114, 84, 255])
+      );
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.uniform1i(uEarthLoc, 1);
+
+      const earthImg = new Image();
+      earthImg.onload = () => {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, earthTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, earthImg);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      };
+      earthImg.src = "./assets/ground_earth.jpg";
+
+      // --- Heightfield initialization (whole world is ocean with gentle seabed relief) ---
+      function packAllHeights() {
+        for (let i = 0; i < heightData.length; i++) {
+          const v = Math.max(0, Math.min(65535, Math.round(heightData[i] * 65535)));
+          texData[i * 4] = (v >> 8) & 255;
+          texData[i * 4 + 1] = v & 255;
+          texData[i * 4 + 2] = 0;
+          texData[i * 4 + 3] = 255;
+        }
+        heightDirty = true;
+      }
+
+      function resetWorld() {
+        for (let y = 0; y < GRID_H; y++) {
+          const ny = y / GRID_H;
+          for (let x = 0; x < GRID_W; x++) {
+            const nx = x / GRID_W;
+            // Subtle rolling underwater sandbars so caustics have depth variation immediately
+            const bed =
+              0.105 +
+              0.032 * Math.sin(nx * Math.PI * 3.0 + 0.5) * Math.cos(ny * Math.PI * 2.5 - 0.3) +
+              0.018 * Math.sin((nx + ny) * Math.PI * 5.0);
+            heightData[y * GRID_W + x] = bed;
+          }
+        }
+        packAllHeights();
+        palms.clear();
+        rebuildPalmSlots();
+      }
+
+      // --- Palm tree spawning (automatic when sandy shoreline space allows) ---
+      const PALM_CELL_X = 24;
+      const PALM_CELL_Y = 24;
+      const PALM_MIN_DIST_UV = 0.056; // minimum spacing in normalized UV space
+      const palms = new Map();        // key "cx,cy" -> palm object
+      let palmSlots = [];
+
+      function hash2(x, y) {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      function rebuildPalmSlots() {
+        palmSlots = [];
+        for (let cy = 0; cy < PALM_CELL_Y; cy++) {
+          for (let cx = 0; cx < PALM_CELL_X; cx++) {
+            const jx = (hash2(cx, cy) - 0.5) * 0.65;
+            const jy = (hash2(cx + 17, cy + 31) - 0.5) * 0.65;
+            const u = Math.max(0.03, Math.min(0.97, (cx + 0.5 + jx) / PALM_CELL_X));
+            const v = Math.max(0.03, Math.min(0.97, (cy + 0.5 + jy) / PALM_CELL_Y));
+            palmSlots.push({
+              key: `${cx},${cy}`,
+              u,
+              v,
+              seed: hash2(cx * 3 + 7, cy * 5 + 13),
+              angle: hash2(cx + 91, cy + 43) * Math.PI * 2,
+              fronds: 6 + Math.floor(hash2(cx + 5, cy + 19) * 2),
+              scaleBase: 0.85 + hash2(cx + 29, cy + 11) * 0.36,
+            });
+          }
+        }
+      }
+
+      function sampleHeightCPU(u, v) {
+        const gx = Math.max(0, Math.min(GRID_W - 1, u * (GRID_W - 1)));
+        const gy = Math.max(0, Math.min(GRID_H - 1, v * (GRID_H - 1)));
+        const x0 = Math.floor(gx);
+        const y0 = Math.floor(gy);
+        const x1 = Math.min(GRID_W - 1, x0 + 1);
+        const y1 = Math.min(GRID_H - 1, y0 + 1);
+        const fx = gx - x0;
+        const fy = gy - y0;
+        const h00 = heightData[y0 * GRID_W + x0];
+        const h10 = heightData[y0 * GRID_W + x1];
+        const h01 = heightData[y1 * GRID_W + x0];
+        const h11 = heightData[y1 * GRID_W + x1];
+        return (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
+      }
+
+      function hasSpaceForPalm(u, v, selfKey) {
+        // Ensure palm isn't hanging off the very edge of water or steep rock
+        const r = 0.015;
+        const hC = sampleHeightCPU(u, v);
+        if (hC < 0.305 || hC > 0.435) return false;
+        const hN = sampleHeightCPU(u, v - r);
+        const hS = sampleHeightCPU(u, v + r);
+        const hW = sampleHeightCPU(u - r, v);
+        const hE = sampleHeightCPU(u + r, v);
+        if (Math.min(hN, hS, hW, hE) < WATER_LEVEL + 0.008) return false;
+
+        // Check minimum distance to existing alive palms
+        const minSq = PALM_MIN_DIST_UV * PALM_MIN_DIST_UV;
+        for (const [k, p] of palms) {
+          if (k === selfKey || !p.alive) continue;
+          const du = (p.u - u) * (vw / Math.max(vh, 1));
+          const dv = p.v - v;
+          if (du * du + dv * dv < minSq) return false;
+        }
+        return true;
+      }
+
+      function updatePalmsNearBrush(uCenter, vCenter, rxUv, ryUv) {
+        const marginU = rxUv + 0.04;
+        const marginV = ryUv + 0.04;
+        for (let i = 0; i < palmSlots.length; i++) {
+          const s = palmSlots[i];
+          if (Math.abs(s.u - uCenter) > marginU || Math.abs(s.v - vCenter) > marginV) {
+            continue;
+          }
+          const existing = palms.get(s.key);
+          const valid = hasSpaceForPalm(s.u, s.v, s.key);
+          if (valid) {
+            if (!existing) {
+              palms.set(s.key, {
+                ...s,
+                scale: 0.01,
+                alive: true,
+              });
+            } else {
+              existing.alive = true;
+            }
+          } else if (existing) {
+            existing.alive = false;
+          }
+        }
+      }
+
+      function drawPalms(time, dt) {
+        octx.clearRect(0, 0, vw, vh);
+
+        const toDelete = [];
+        const baseRadius = Math.max(11, Math.min(20, Math.min(vw, vh) * 0.026));
+
+        for (const [k, p] of palms) {
+          // Smooth pop-in / shrink-out animation
+          if (p.alive) {
+            p.scale += (1 - p.scale) * Math.min(1, dt * 8.5);
+          } else {
+            p.scale -= p.scale * Math.min(1, dt * 11.0);
+            if (p.scale < 0.03) {
+              toDelete.push(k);
+              continue;
+            }
+          }
+
+          const x = p.u * vw;
+          const y = p.v * vh;
+          const sc = p.scale * p.scaleBase;
+          const sway = Math.sin(time * 1.45 + p.seed * 6.28) * 0.09;
+          const crownX = x + Math.sin(p.angle) * 5.5 * sc + sway * 14 * sc;
+          const crownY = y - 6 * sc + Math.cos(p.angle) * 3.0 * sc;
+          const frondLen = baseRadius * sc;
+
+          octx.save();
+
+          // Soft cast shadow on sand (matches lightDir top-left -> shadow bottom-right)
+          octx.fillStyle = "rgba(25, 22, 12, 0.24)";
+          octx.beginPath();
+          octx.ellipse(x + 6.5 * sc, y + 5.5 * sc, frondLen * 0.92, frondLen * 0.68, 0.35, 0, Math.PI * 2);
+          octx.fill();
+
+          // Slightly curved trunk
+          octx.strokeStyle = "#6e4c2e";
+          octx.lineWidth = Math.max(2, 3.6 * sc);
+          octx.lineCap = "round";
+          octx.beginPath();
+          octx.moveTo(x, y);
+          octx.quadraticCurveTo(x + 2 * sc, y - 3 * sc, crownX, crownY);
+          octx.stroke();
+
+          // Palm fronds
+          octx.translate(crownX, crownY);
+          for (let f = 0; f < p.fronds; f++) {
+            const a = p.angle + (f / p.fronds) * Math.PI * 2 + sway * (f % 2 === 0 ? 1 : -0.7);
+            octx.save();
+            octx.rotate(a);
+
+            // Outer frond leaf
+            octx.fillStyle = f % 2 === 0 ? "#2e7a34" : "#3f943c";
+            octx.beginPath();
+            octx.moveTo(0, 0);
+            octx.quadraticCurveTo(frondLen * 0.55, -frondLen * 0.28, frondLen, 0);
+            octx.quadraticCurveTo(frondLen * 0.55, frondLen * 0.28, 0, 0);
+            octx.fill();
+
+            // Subtle sunlit rib highlight
+            octx.strokeStyle = "rgba(182, 232, 118, 0.5)";
+            octx.lineWidth = Math.max(0.8, 1.1 * sc);
+            octx.beginPath();
+            octx.moveTo(0, 0);
+            octx.lineTo(frondLen * 0.85, 0);
+            octx.stroke();
+
+            octx.restore();
+          }
+
+          // Little coconuts cluster at crown center
+          octx.fillStyle = "#59381d";
+          octx.beginPath();
+          octx.arc(-1.4 * sc, -0.8 * sc, 1.9 * sc, 0, Math.PI * 2);
+          octx.arc(1.5 * sc, -0.5 * sc, 1.8 * sc, 0, Math.PI * 2);
+          octx.arc(0, 1.4 * sc, 1.8 * sc, 0, Math.PI * 2);
+          octx.fill();
+
+          octx.restore();
+        }
+
+        for (let i = 0; i < toDelete.length; i++) {
+          palms.delete(toDelete[i]);
+        }
+
+        // Brush cursor ring
+        if (pointer.active || pointer.hovering) {
+          octx.save();
+          octx.strokeStyle = mode > 0 ? "rgba(255, 240, 195, 0.78)" : "rgba(165, 228, 255, 0.78)";
+          octx.fillStyle = mode > 0 ? "rgba(255, 220, 145, 0.12)" : "rgba(110, 200, 255, 0.12)";
+          octx.lineWidth = 2;
+          octx.beginPath();
+          octx.arc(pointer.x, pointer.y, brushRadiusPx, 0, Math.PI * 2);
+          octx.fill();
+          octx.stroke();
+          octx.restore();
+        }
+      }
+
+      // --- Terrain painting ---
+      function applyBrush(px, py, strength) {
+        const u = px / vw;
+        const v = py / vh;
+        const rxUv = brushRadiusPx / vw;
+        const ryUv = brushRadiusPx / vh;
+
+        const minX = Math.max(0, Math.floor((u - rxUv) * (GRID_W - 1)));
+        const maxX = Math.min(GRID_W - 1, Math.ceil((u + rxUv) * (GRID_W - 1)));
+        const minY = Math.max(0, Math.floor((v - ryUv) * (GRID_H - 1)));
+        const maxY = Math.min(GRID_H - 1, Math.ceil((v + ryUv) * (GRID_H - 1)));
+
+        const cx = u * (GRID_W - 1);
+        const cy = v * (GRID_H - 1);
+        const rx = rxUv * (GRID_W - 1);
+        const ry = ryUv * (GRID_H - 1);
+        if (rx <= 0 || ry <= 0) return;
+
+        for (let y = minY; y <= maxY; y++) {
+          const dy = (y - cy) / ry;
+          const dy2 = dy * dy;
+          if (dy2 >= 1) continue;
+          const row = y * GRID_W;
+          for (let x = minX; x <= maxX; x++) {
+            const dx = (x - cx) / rx;
+            const d2 = dx * dx + dy2;
+            if (d2 >= 1) continue;
+            // Soft cubic/cosine falloff for smooth natural islands & hills
+            const falloff = (1 - d2) * (1 - d2);
+            const idx = row + x;
+            const next = Math.max(0.02, Math.min(0.99, heightData[idx] + strength * falloff));
+            heightData[idx] = next;
+
+            const q = Math.round(next * 65535);
+            texData[idx * 4] = (q >> 8) & 255;
+            texData[idx * 4 + 1] = q & 255;
+          }
+        }
+
+        heightDirty = true;
+        updatePalmsNearBrush(u, v, rxUv, ryUv);
+      }
+
+      function paintStroke(x0, y0, x1, y1, dt) {
+        const dist = Math.hypot(x1 - x0, y1 - y0);
+        const step = Math.max(6, brushRadiusPx * 0.25);
+        const steps = Math.max(1, Math.ceil(dist / step));
+        const deltaPerSec = 0.52 * mode;
+        const amt = (deltaPerSec * dt) / Math.sqrt(steps);
+        for (let i = 1; i <= steps; i++) {
+          const t = i / steps;
+          applyBrush(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, amt);
+        }
+      }
+
+      // --- Resize ---
       function resize() {
         dpr = Math.min(window.devicePixelRatio || 1, 2);
         vw = window.innerWidth;
         vh = window.innerHeight;
-        canvas.width = Math.round(vw * dpr);
-        canvas.height = Math.round(vh * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        glCanvas.width = Math.round(vw * dpr);
+        glCanvas.height = Math.round(vh * dpr);
+        gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+        gl.uniform2f(uResolutionLoc, vw, vh);
+
+        overlayCanvas.width = Math.round(vw * dpr);
+        overlayCanvas.height = Math.round(vh * dpr);
+        octx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
       window.addEventListener("resize", resize);
       resize();
+      resetWorld();
 
-      // Load seamless rugged earth ground texture
-      const groundImg = new Image();
-      let groundReady = false;
-      groundImg.onload = () => {
-        groundReady = true;
-      };
-      groundImg.src = "./assets/ground_earth.jpg";
-
-      // World state (camera is always locked to player so character stays centered)
-      const player = {
-        x: 0,
-        y: 0,
-        vx: 0,
-        vy: 0,
-        dirX: 0,
-        dirY: 1,
-        angle: Math.PI / 2,
-        speedRatio: 0, // 0..1 smooth blend between idle and walk
-        walkPhase: 0,
-        idleTime: 0,
-        scarfX: 0,
-        scarfY: 0,
-      };
-
-      // Pointer / touch input (single active pointer moves character from center toward touch)
-      const input = {
-        active: false,
-        pointerId: null,
-        screenX: 0,
-        screenY: 0,
-      };
-
-      function startPointer(e) {
-        if (input.active) return;
-        input.active = true;
-        input.pointerId = e.pointerId;
-        input.screenX = e.clientX;
-        input.screenY = e.clientY;
+      // --- Input handlers ---
+      function onPointerDown(e) {
+        if (pointer.active) return;
+        pointer.active = true;
+        pointer.id = e.pointerId;
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.lastX = e.clientX;
+        pointer.lastY = e.clientY;
+        if (!hasPainted) {
+          hasPainted = true;
+          hintEl.classList.add("hidden");
+        }
+        applyBrush(e.clientX, e.clientY, 0.032 * mode);
         try {
-          canvas.setPointerCapture(e.pointerId);
+          glCanvas.setPointerCapture(e.pointerId);
         } catch (_) {}
       }
 
-      function movePointer(e) {
-        if (!input.active || e.pointerId !== input.pointerId) return;
-        input.screenX = e.clientX;
-        input.screenY = e.clientY;
-      }
-
-      function endPointer(e) {
-        if (e.pointerId !== input.pointerId) return;
-        input.active = false;
-        input.pointerId = null;
-      }
-
-      canvas.addEventListener("pointerdown", startPointer);
-      canvas.addEventListener("pointermove", movePointer);
-      canvas.addEventListener("pointerup", endPointer);
-      canvas.addEventListener("pointercancel", endPointer);
-      canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-
-      // Drawing helpers for articulated rigged limbs
-      function drawCapsule(x1, y1, x2, y2, width, color, outline) {
-        ctx.lineCap = "round";
-        if (outline) {
-          ctx.strokeStyle = outline;
-          ctx.lineWidth = width + 3.2;
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.stroke();
-        }
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      }
-
-      function drawRoundedRect(x, y, w, h, r, fill, stroke, strokeW = 1.8) {
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, r);
-        ctx.fillStyle = fill;
-        ctx.fill();
-        if (stroke) {
-          ctx.strokeStyle = stroke;
-          ctx.lineWidth = strokeW;
-          ctx.stroke();
-        }
-      }
-
-      // Draw scrolling rugged earth floor (foreshortened slightly for 3/4 top-down angle)
-      function drawGround() {
-        const tileW = TILE_SIZE;
-        const tileH = TILE_SIZE * VIEW_SCALE_Y;
-
-        if (!groundReady) {
-          ctx.fillStyle = "#6e5a46";
-          ctx.fillRect(0, 0, vw, vh);
+      function onPointerMove(e) {
+        pointer.hovering = e.pointerType === "mouse";
+        if (!pointer.active || e.pointerId !== pointer.id) {
+          pointer.x = e.clientX;
+          pointer.y = e.clientY;
           return;
         }
-
-        const camScreenX = player.x;
-        const camScreenY = player.y * VIEW_SCALE_Y;
-
-        // Positive modulo wrap so tiles cover the viewport seamlessly in all quadrants
-        const offsetX = ((camScreenX % tileW) + tileW) % tileW;
-        const offsetY = ((camScreenY % tileH) + tileH) % tileH;
-
-        const startX = -offsetX - tileW;
-        const startY = -offsetY - tileH;
-
-        for (let y = startY; y < vh + tileH; y += tileH) {
-          for (let x = startX; x < vw + tileW; x += tileW) {
-            ctx.drawImage(groundImg, Math.floor(x), Math.floor(y), tileW + 1, tileH + 1);
-          }
-        }
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
       }
 
-      // Rigged 3/4 top-down character centered at (cx, cy) = ground contact point
-      function drawCharacter(cx, cy) {
-        const s = player.speedRatio;
-        const p = player.walkPhase;
-        const idleBreath = Math.sin(player.idleTime * 2.6) * (1 - s);
-
-        // Facing breakdown
-        const fx = player.dirX;
-        const fy = player.dirY;
-        const absX = Math.abs(fx);
-        const absY = Math.abs(fy);
-
-        // Primary view: side (3/4), front (down), back (up)
-        const isSide = absX > absY * 0.85;
-        const facingSign = fx >= 0 ? 1 : -1;
-        const isBack = !isSide && fy < 0;
-
-        // Stride cycle signals
-        const legSin = Math.sin(p) * s;
-        const legCos = Math.cos(p) * s;
-        const oppSin = Math.sin(p + Math.PI) * s;
-        const oppCos = Math.cos(p + Math.PI) * s;
-
-        // Vertical bob (double frequency of stride) + idle breathing
-        const bob = Math.abs(Math.sin(p)) * 4.5 * s + idleBreath * 1.4;
-        const tilt = fx * 0.08 * s;
-
-        // Palette
-        const outline = "#1e1a17";
-        const skin = "#f0c8a0";
-        const hair = "#3b2820";
-        const tunic = "#3a6ea5";
-        const tunicShade = "#2b5480";
-        const scarf = "#d95d39";
-        const pants = "#3e3a38";
-        const boot = "#241b16";
-        const pack = "#7f5539";
-        const packShade = "#5c3c27";
-
-        ctx.save();
-        ctx.translate(cx, cy);
-
-        // 1. Soft elliptical ground contact shadow (squished for slight angle)
-        const shadowScale = 1 - Math.abs(Math.sin(p)) * 0.08 * s;
-        ctx.fillStyle = "rgba(18, 12, 8, 0.38)";
-        ctx.beginPath();
-        ctx.ellipse(0, 2, 22 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Subtle lean & bounce rig root
-        ctx.translate(0, -bob);
-        ctx.rotate(tilt);
-
-        // Hip & shoulder anchor heights relative to feet at (0, 0)
-        const hipY = -20;
-        const shoulderY = -43;
-        const headY = -57;
-
-        // Draw helper for one articulated leg (hip -> knee -> boot)
-        function drawLeg(hipX, swing, lift) {
-          const liftY = Math.max(0, lift) * 6.5;
-          let footX, footY, kneeX, kneeY;
-
-          if (isSide) {
-            const strideX = swing * 12;
-            footX = hipX + strideX * facingSign;
-            footY = -liftY;
-            kneeX = (hipX + footX) * 0.5 + 3.5 * facingSign * Math.max(0.2, Math.abs(swing));
-            kneeY = (hipY + footY) * 0.5 - liftY * 0.35;
-          } else {
-            const strideY = swing * 6.5 * (isBack ? -1 : 1);
-            footX = hipX;
-            footY = strideY - liftY;
-            kneeX = hipX;
-            kneeY = (hipY + footY) * 0.5 - liftY * 0.25;
-          }
-
-          // Upper leg
-          drawCapsule(hipX, hipY, kneeX, kneeY, 8.5, pants, outline);
-          // Lower leg
-          drawCapsule(kneeX, kneeY, footX, footY - 2, 7.5, pants, outline);
-          // Boot
-          ctx.fillStyle = boot;
-          ctx.strokeStyle = outline;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          const bx = isSide ? footX + 3.5 * facingSign : footX;
-          ctx.ellipse(bx, footY - 1, isSide ? 7.5 : 5.5, 4.2, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-
-        // Draw helper for one articulated arm (shoulder -> elbow -> hand)
-        function drawArm(shX, swing, isFar) {
-          const armCol = isFar ? tunicShade : tunic;
-          let handX, handY, elbowX, elbowY;
-
-          if (isSide) {
-            const swingX = swing * 11 * facingSign;
-            handX = shX + swingX;
-            handY = shoulderY + 20 - Math.abs(swing) * 3.5;
-            elbowX = (shX + handX) * 0.5 - 2.5 * facingSign;
-            elbowY = shoulderY + 10.5;
-          } else {
-            const swingY = swing * 7.5 * (isBack ? -1 : 1);
-            handX = shX + (shX > 0 ? 3 : -3);
-            handY = shoulderY + 19 + swingY;
-            elbowX = shX + (shX > 0 ? 2 : -2);
-            elbowY = shoulderY + 10 + swingY * 0.4;
-          }
-
-          drawCapsule(shX, shoulderY + 2, elbowX, elbowY, 7, armCol, outline);
-          drawCapsule(elbowX, elbowY, handX, handY, 6, armCol, outline);
-
-          // Hand
-          ctx.fillStyle = skin;
-          ctx.strokeStyle = outline;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(handX, handY, 3.6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-
-        // Trailing scarf cloth (2-segment lag behind movement)
-        function drawScarfTail() {
-          const tailX = -fx * (12 + 6 * s) + player.scarfX * 0.55;
-          const tailY = shoulderY + 13 - fy * 4 + Math.sin(p * 2) * 2.5 * s;
-          drawCapsule(
-            isSide ? -4 * facingSign : 0,
-            shoulderY + 2,
-            tailX,
-            tailY,
-            7,
-            scarf,
-            outline
-          );
-        }
-
-        // Backpack helper (visible from back and peeking from side)
-        function drawPack() {
-          if (isSide) {
-            const px = -12 * facingSign;
-            drawRoundedRect(px - 5, shoulderY + 2, 10, 20, 4, pack, outline, 1.8);
-          } else if (isBack) {
-            drawRoundedRect(-11, shoulderY + 2, 22, 21, 5, pack, outline, 1.8);
-            drawRoundedRect(-11, shoulderY + 2, 22, 7, 3, packShade, outline, 1.4);
-          }
-        }
-
-        // Torso helper
-        function drawTorso() {
-          const tw = isSide ? 18 : 24;
-          drawRoundedRect(-tw / 2, shoulderY - 1, tw, 24, 7, tunic, outline, 2);
-          // Belt
-          drawRoundedRect(-tw / 2, hipY - 5, tw, 5.5, 2, "#4a3325", outline, 1.5);
-          // Belt buckle (front only)
-          if (!isBack && !isSide) {
-            ctx.fillStyle = "#e0b354";
-            ctx.fillRect(-3.2, hipY - 4.4, 6.4, 4.3);
-          }
-          // Scarf collar
-          drawCapsule(-tw / 2 + 2, shoulderY + 1, tw / 2 - 2, shoulderY + 1, 7.5, scarf, outline);
-        }
-
-        // Head helper (with hair & directional eyes)
-        function drawHead() {
-          // Head base
-          ctx.fillStyle = skin;
-          ctx.strokeStyle = outline;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(0, headY, 12.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          // Hair cap
-          ctx.fillStyle = hair;
-          ctx.beginPath();
-          if (isBack) {
-            ctx.arc(0, headY - 1, 13, 0, Math.PI * 2);
-          } else if (isSide) {
-            ctx.arc(-1.5 * facingSign, headY - 2, 12.8, Math.PI * 0.65, Math.PI * 2.05);
-            if (facingSign < 0) {
-              ctx.closePath();
-              ctx.beginPath();
-              ctx.arc(1.5, headY - 2, 12.8, Math.PI * 0.95, Math.PI * 2.35);
-            }
-          } else {
-            ctx.arc(0, headY - 2.5, 12.8, Math.PI * 0.95, Math.PI * 2.05);
-          }
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = outline;
-          ctx.lineWidth = 1.6;
-          ctx.stroke();
-
-          // Eyes
-          if (!isBack) {
-            ctx.fillStyle = "#1b1512";
-            if (isSide) {
-              ctx.beginPath();
-              ctx.arc(6.2 * facingSign, headY + 1.5, 1.9, 0, Math.PI * 2);
-              ctx.fill();
-            } else {
-              ctx.beginPath();
-              ctx.arc(-4.2, headY + 1.5, 1.8, 0, Math.PI * 2);
-              ctx.arc(4.2, headY + 1.5, 1.8, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-        }
-
-        // Depth-sorted render order based on facing direction
-        if (isSide) {
-          drawScarfTail();
-          drawArm(-3 * facingSign, oppSin, true);   // far arm
-          drawLeg(-3 * facingSign, legSin, legCos); // far leg
-          drawPack();
-          drawTorso();
-          drawLeg(3 * facingSign, oppSin, oppCos);  // near leg
-          drawHead();
-          drawArm(3 * facingSign, legSin, false);   // near arm
-        } else if (isBack) {
-          drawLeg(-6.5, legSin, legCos);
-          drawLeg(6.5, oppSin, oppCos);
-          drawArm(-13.5, oppSin, false);
-          drawArm(13.5, legSin, false);
-          drawTorso();
-          drawPack();
-          drawScarfTail();
-          drawHead();
-        } else {
-          drawScarfTail();
-          drawLeg(-6.5, legSin, legCos);
-          drawLeg(6.5, oppSin, oppCos);
-          drawArm(-13.5, oppSin, false);
-          drawArm(13.5, legSin, false);
-          drawTorso();
-          drawHead();
-        }
-
-        ctx.restore();
+      function onPointerUp(e) {
+        if (e.pointerId !== pointer.id) return;
+        pointer.active = false;
+        pointer.id = null;
       }
 
-      // Subtle touch feedback indicator at active pointer location
-      function drawTouchIndicator() {
-        if (!input.active) return;
-        ctx.save();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
-        ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(input.screenX, input.screenY, 18, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+      glCanvas.addEventListener("pointerdown", onPointerDown);
+      glCanvas.addEventListener("pointermove", onPointerMove);
+      glCanvas.addEventListener("pointerup", onPointerUp);
+      glCanvas.addEventListener("pointercancel", onPointerUp);
+      glCanvas.addEventListener("pointerleave", () => {
+        pointer.hovering = false;
+      });
+      glCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
-        ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
-        ctx.beginPath();
-        ctx.arc(input.screenX, input.screenY, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
+      // Toolbar controls
+      btnRaise.addEventListener("click", () => {
+        mode = 1;
+        btnRaise.classList.add("active");
+        btnLower.classList.remove("active");
+      });
 
-      // Main loop
+      btnLower.addEventListener("click", () => {
+        mode = -1;
+        btnLower.classList.add("active");
+        btnRaise.classList.remove("active");
+      });
+
+      brushSizeInput.addEventListener("input", () => {
+        brushRadiusPx = Number(brushSizeInput.value);
+      });
+
+      btnReset.addEventListener("click", () => {
+        resetWorld();
+      });
+
+      // --- Main loop ---
       let lastTime = performance.now();
+      let startTime = lastTime;
 
       function frame(now) {
         const dt = Math.min((now - lastTime) / 1000, 0.05);
         lastTime = now;
+        const elapsed = (now - startTime) / 1000;
 
-        const cx = vw * 0.5;
-        const cy = vh * 0.5;
-
-        let targetVX = 0;
-        let targetVY = 0;
-
-        if (input.active) {
-          const dx = input.screenX - cx;
-          // Convert screen Y offset back to world Y space for true directional feel
-          const dy = (input.screenY - cy) / VIEW_SCALE_Y;
-          const dist = Math.hypot(dx, input.screenY - cy);
-
-          if (dist > DEADZONE) {
-            const len = Math.hypot(dx, dy) || 1;
-            const nx = dx / len;
-            const ny = dy / len;
-            targetVX = nx * MOVE_SPEED;
-            targetVY = ny * MOVE_SPEED;
-            player.dirX = nx;
-            player.dirY = ny;
-            player.angle = Math.atan2(ny, nx);
-          }
+        if (pointer.active) {
+          paintStroke(pointer.lastX, pointer.lastY, pointer.x, pointer.y, dt);
+          pointer.lastX = pointer.x;
+          pointer.lastY = pointer.y;
         }
 
-        // Smooth acceleration / deceleration
-        const accel = input.active ? 14 : 12;
-        player.vx += (targetVX - player.vx) * Math.min(1, accel * dt);
-        player.vy += (targetVY - player.vy) * Math.min(1, accel * dt);
-
-        player.x += player.vx * dt;
-        player.y += player.vy * dt;
-
-        const speed = Math.hypot(player.vx, player.vy);
-        player.speedRatio = Math.min(1, speed / MOVE_SPEED);
-
-        if (player.speedRatio > 0.04) {
-          player.walkPhase += dt * (4.5 + 8.0 * player.speedRatio);
-        } else {
-          player.idleTime += dt;
+        if (heightDirty) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, heightTex);
+          gl.texImage2D(
+            gl.TEXTURE_2D,
+            0,
+            gl.RGBA,
+            GRID_W,
+            GRID_H,
+            0,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            texData
+          );
+          heightDirty = false;
         }
 
-        // Simple spring-lag for scarf sway
-        const targetScarfX = -player.vx * 0.05;
-        const targetScarfY = -player.vy * 0.05;
-        player.scarfX += (targetScarfX - player.scarfX) * Math.min(1, 9 * dt);
-        player.scarfY += (targetScarfY - player.scarfY) * Math.min(1, 9 * dt);
+        gl.uniform1f(uTimeLoc, elapsed);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-        drawGround();
-        drawTouchIndicator();
-        drawCharacter(cx, cy);
+        drawPalms(elapsed, dt);
 
         requestAnimationFrame(frame);
       }
