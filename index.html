@@ -128,12 +128,72 @@
       white-space: nowrap;
     }
 
+    .btn.drag {
+      background: rgba(125, 195, 225, 0.18);
+      color: #e6f6ff;
+      border-color: rgba(155, 215, 240, 0.28);
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .btn.drag:hover:not(:disabled) {
+      background: rgba(125, 195, 225, 0.30);
+    }
+
+    .btn.drag:active:not(:disabled) {
+      cursor: grabbing;
+    }
+
+    .btn.drag.ship {
+      background: rgba(58, 44, 38, 0.65);
+      color: #f6e7d4;
+      border-color: rgba(230, 195, 122, 0.35);
+    }
+
+    .btn.drag.ship:hover:not(:disabled) {
+      background: rgba(88, 62, 48, 0.80);
+    }
+
+    .btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
     .hint.hidden {
       opacity: 0;
     }
 
-    @media (max-width: 480px) {
+    .toast {
+      position: fixed;
+      top: max(54px, env(safe-area-inset-top, 54px));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(22, 16, 14, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 210, 175, 0.25);
+      color: #ffe9d2;
+      font-size: 12px;
+      font-weight: 500;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      z-index: 12;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+
+    @media (max-width: 640px) {
       .toolbar {
+        flex-wrap: wrap;
+        justify-content: center;
+        max-width: calc(100vw - 18px);
+        border-radius: 20px;
         gap: 6px;
         padding: 7px 10px;
       }
@@ -144,6 +204,9 @@
       input[type="range"] {
         width: 58px;
       }
+      .sep {
+        display: none;
+      }
     }
   </style>
 </head>
@@ -152,6 +215,7 @@
   <canvas id="overlay"></canvas>
 
   <div id="hint" class="hint">Draw to raise terrain · Pinch or scroll to zoom</div>
+  <div id="toast" class="toast"></div>
 
   <div class="toolbar" role="toolbar" aria-label="Terrain controls">
     <button id="btnRaise" class="btn active" type="button">Raise</button>
@@ -161,6 +225,9 @@
       <span>Size</span>
       <input id="brushSize" type="range" min="18" max="90" value="44" />
     </label>
+    <div class="sep"></div>
+    <button id="btnPort" class="btn drag" type="button" title="Drag onto an island shoreline">⚓ Port</button>
+    <button id="btnShip" class="btn drag ship" type="button" title="Drag into water close to a port">☠ Ships (3)</button>
     <div class="sep"></div>
     <button id="btnReset" class="btn reset" type="button">Reset</button>
   </div>
@@ -172,7 +239,10 @@
       const octx = overlayCanvas.getContext("2d");
 
       const hintEl = document.getElementById("hint");
+      const toastEl = document.getElementById("toast");
       const btnRaise = document.getElementById("btnRaise");
+      const btnPort = document.getElementById("btnPort");
+      const btnShip = document.getElementById("btnShip");
       const btnLower = document.getElementById("btnLower");
       const brushSizeInput = document.getElementById("brushSize");
       const btnReset = document.getElementById("btnReset");
@@ -598,10 +668,37 @@
         }
         packAllHeights();
         trees.clear();
+        ports.length = 0;
+        ships.length = 0;
+        updateShipButton();
         cam.zoom = 1.0;
         cam.x = 0.0;
         cam.y = 0.0;
         rebuildTreeSlots();
+      }
+
+      // --- Ports & Pirate Ships state ---
+      const MAX_SHIPS = 3;
+      const MAX_SHIP_DIST_FROM_PORT = 0.14;
+      const MIN_SHIP_SEP = 0.032;
+      const ports = []; // { u, v, waterAngle, scale }
+      const ships = []; // { u, v, angle, seed, scale }
+      let dragState = null; // { kind: "port"|"ship", pointerId, x, y, valid, waterAngle, angle, u, v, reason }
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove("show");
+        }, 2000);
+      }
+
+      function updateShipButton() {
+        const rem = Math.max(0, MAX_SHIPS - ships.length);
+        btnShip.textContent = `☠ Ships (${rem})`;
+        btnShip.disabled = rem === 0;
       }
 
       // --- Automatic tree spawning (coastal palms + denser inland broadleaf & deep forest pines) ---
@@ -655,9 +752,22 @@
         return (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
       }
 
+      function isNearPort(u, v, radius) {
+        const aspect = vw / Math.max(vh, 1);
+        const r2 = radius * radius;
+        for (let i = 0; i < ports.length; i++) {
+          const du = (ports[i].u - u) * aspect;
+          const dv = ports[i].v - v;
+          if (du * du + dv * dv < r2) return true;
+        }
+        return false;
+      }
+
       function classifyTree(slot) {
         const u = slot.u;
         const v = slot.v;
+        if (isNearPort(u, v, 0.042)) return null;
+
         const hC = sampleHeightCPU(u, v);
         if (hC < 0.305) return null;
 
@@ -891,7 +1001,7 @@
         }
 
         // Brush cursor ring (only visible while actively painting or hovering with mouse)
-        if ((pointer.painting || (pointer.hovering && pointer.hasMoved)) && pointers.size < 2) {
+        if (!dragState && (pointer.painting || (pointer.hovering && pointer.hasMoved)) && pointers.size < 2) {
           octx.save();
           octx.strokeStyle = mode > 0 ? "rgba(255, 240, 195, 0.78)" : "rgba(165, 228, 255, 0.78)";
           octx.fillStyle = mode > 0 ? "rgba(255, 220, 145, 0.12)" : "rgba(110, 200, 255, 0.12)";
@@ -1088,6 +1198,454 @@
         resetWorld();
       });
 
+      // --- Port & Pirate Ship validation + rendering + drag-and-drop ---
+      function evaluatePortSpot(u, v) {
+        if (u < 0.03 || u > 0.97 || v < 0.03 || v > 0.97) {
+          return { valid: false, reason: "Drop on an island shoreline next to water", waterAngle: 0 };
+        }
+        const aspect = vw / Math.max(vh, 1);
+        const hC = sampleHeightCPU(u, v);
+
+        // Sample a ring around the cursor to detect both island land and adjacent water
+        let hasLand = hC >= WATER_LEVEL + 0.010;
+        let hasWater = hC < WATER_LEVEL - 0.006;
+        let waterVecX = 0;
+        let waterVecY = 0;
+        let waterWeight = 0;
+
+        const radii = [0.018, 0.032];
+        const steps = 16;
+        for (let ri = 0; ri < radii.length; ri++) {
+          const r = radii[ri];
+          for (let i = 0; i < steps; i++) {
+            const a = (i / steps) * Math.PI * 2;
+            const su = u + (Math.cos(a) * r) / aspect;
+            const sv = v + Math.sin(a) * r;
+            const hs = sampleHeightCPU(su, sv);
+            if (hs >= WATER_LEVEL + 0.012) {
+              hasLand = true;
+            }
+            if (hs < WATER_LEVEL - 0.008) {
+              hasWater = true;
+              const w = Math.max(0.01, WATER_LEVEL - hs);
+              waterVecX += Math.cos(a) * w;
+              waterVecY += Math.sin(a) * w;
+              waterWeight += w;
+            }
+          }
+        }
+
+        const waterAngle = waterWeight > 0 ? Math.atan2(waterVecY, waterVecX) : 0;
+        const valid = hasLand && hasWater && hC >= WATER_LEVEL - 0.045 && hC <= 0.72;
+        return {
+          valid,
+          waterAngle,
+          reason: valid ? "" : "Drop on an island shoreline next to water",
+        };
+      }
+
+      function evaluateShipSpot(u, v) {
+        if (ports.length === 0) {
+          return { valid: false, reason: "Place a port first", angle: 0 };
+        }
+        if (ships.length >= MAX_SHIPS) {
+          return { valid: false, reason: "All 3 pirate ships placed", angle: 0 };
+        }
+        const h = sampleHeightCPU(u, v);
+        if (h >= WATER_LEVEL - 0.012) {
+          return { valid: false, reason: "Drop ships in water close to the port", angle: 0 };
+        }
+
+        const aspect = vw / Math.max(vh, 1);
+        let nearest = null;
+        let nearestDist = Infinity;
+        for (let i = 0; i < ports.length; i++) {
+          const p = ports[i];
+          const du = (u - p.u) * aspect;
+          const dv = v - p.v;
+          const d = Math.hypot(du, dv);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearest = p;
+          }
+        }
+
+        if (!nearest || nearestDist > MAX_SHIP_DIST_FROM_PORT) {
+          return { valid: false, reason: "Spawn pirate ships close to the port", angle: 0 };
+        }
+
+        // Prevent stacking directly on top of another ship
+        for (let i = 0; i < ships.length; i++) {
+          const s = ships[i];
+          const du = (u - s.u) * aspect;
+          const dv = v - s.v;
+          if (Math.hypot(du, dv) < MIN_SHIP_SEP) {
+            return { valid: false, reason: "Too close to another ship", angle: 0 };
+          }
+        }
+
+        // Face gently tangent/along the harbour opening
+        const toShip = Math.atan2(v - nearest.v, (u - nearest.u) * aspect);
+        return { valid: true, angle: toShip + Math.PI * 0.42, reason: "" };
+      }
+
+      function drawPortShape(x, y, waterAngle, scale, alpha) {
+        const s = Math.max(0.7, scale);
+        octx.save();
+        octx.globalAlpha = alpha;
+        octx.translate(x, y);
+        octx.rotate(waterAngle);
+
+        // Pier shadow on water
+        octx.fillStyle = "rgba(6, 18, 24, 0.34)";
+        octx.fillRect(-4 * s, -6 * s, 30 * s, 16 * s);
+
+        // Main wooden pier extending out (+X = toward water)
+        octx.fillStyle = "#8a5a32";
+        octx.strokeStyle = "#4d2f18";
+        octx.lineWidth = Math.max(1, 1.4 * s);
+        octx.beginPath();
+        octx.roundRect(-6 * s, -8 * s, 31 * s, 16 * s, 2 * s);
+        octx.fill();
+        octx.stroke();
+
+        // Pier plank lines
+        octx.strokeStyle = "rgba(60, 34, 15, 0.55)";
+        octx.lineWidth = Math.max(0.8, 1 * s);
+        for (let px = -2; px <= 22; px += 4.5) {
+          octx.beginPath();
+          octx.moveTo(px * s, -7.2 * s);
+          octx.lineTo(px * s, 7.2 * s);
+          octx.stroke();
+        }
+
+        // Mooring pilings / bollards
+        octx.fillStyle = "#472c18";
+        const posts = [
+          [4, -8.5], [14, -8.5], [23.5, -7.8],
+          [4, 8.5], [14, 8.5], [23.5, 7.8],
+        ];
+        for (let i = 0; i < posts.length; i++) {
+          octx.beginPath();
+          octx.arc(posts[i][0] * s, posts[i][1] * s, 2.2 * s, 0, Math.PI * 2);
+          octx.fill();
+        }
+
+        // Side cross-dock T-head at tip
+        octx.fillStyle = "#7d502b";
+        octx.strokeStyle = "#4d2f18";
+        octx.lineWidth = Math.max(1, 1.3 * s);
+        octx.beginPath();
+        octx.roundRect(18 * s, -14 * s, 7.5 * s, 28 * s, 2 * s);
+        octx.fill();
+        octx.stroke();
+
+        // Harbour dockhouse on the land side (-X)
+        octx.fillStyle = "rgba(10, 14, 10, 0.28)";
+        octx.fillRect(-20 * s, -11 * s, 16 * s, 26 * s);
+
+        octx.fillStyle = "#efe0c4";
+        octx.strokeStyle = "#4d3522";
+        octx.lineWidth = Math.max(1, 1.4 * s);
+        octx.beginPath();
+        octx.roundRect(-22 * s, -13 * s, 15 * s, 24 * s, 2 * s);
+        octx.fill();
+        octx.stroke();
+
+        // Pitched terracotta roof
+        octx.fillStyle = "#b84a39";
+        octx.beginPath();
+        octx.roundRect(-23.5 * s, -14.5 * s, 17.5 * s, 27 * s, 2 * s);
+        octx.fill();
+        octx.stroke();
+
+        // Roof ridge highlight
+        octx.strokeStyle = "#e07b67";
+        octx.lineWidth = Math.max(1, 2 * s);
+        octx.beginPath();
+        octx.moveTo(-14.8 * s, -13.5 * s);
+        octx.lineTo(-14.8 * s, 11.5 * s);
+        octx.stroke();
+
+        // Tiny cargo crates on dock
+        octx.fillStyle = "#c9964c";
+        octx.fillRect(-2 * s, -5.5 * s, 4.5 * s, 4.5 * s);
+        octx.fillStyle = "#b07d39";
+        octx.fillRect(1 * s, 1.8 * s, 4.0 * s, 4.0 * s);
+
+        octx.restore();
+      }
+
+      function drawPirateShipShape(x, y, angle, scale, time, seed, alpha) {
+        const s = Math.max(0.65, scale);
+        const bob = Math.sin(time * 2.1 + seed * 6.28) * 1.4 * s;
+        const sway = Math.sin(time * 1.6 + seed * 11.3) * 0.06;
+
+        octx.save();
+        octx.globalAlpha = alpha;
+        octx.translate(x, y + bob);
+        octx.rotate(angle + sway);
+
+        // Gentle water wake ring
+        const wakePulse = 0.5 + 0.5 * Math.sin(time * 2.4 + seed * 5.0);
+        octx.strokeStyle = `rgba(215, 245, 255, ${(0.18 + 0.14 * wakePulse).toFixed(2)})`;
+        octx.lineWidth = Math.max(1, 1.4 * s);
+        octx.beginPath();
+        octx.ellipse(0, 0, (19 + wakePulse * 3.5) * s, (8.5 + wakePulse * 2.0) * s, 0, 0, Math.PI * 2);
+        octx.stroke();
+
+        // Hull shadow in water
+        octx.fillStyle = "rgba(3, 12, 20, 0.36)";
+        octx.beginPath();
+        octx.ellipse(2 * s, 3 * s, 17 * s, 7.5 * s, 0, 0, Math.PI * 2);
+        octx.fill();
+
+        // Bowsprit pointing forward (+X)
+        octx.strokeStyle = "#4d2f18";
+        octx.lineWidth = Math.max(1.2, 2.2 * s);
+        octx.beginPath();
+        octx.moveTo(14 * s, 0);
+        octx.lineTo(23 * s, 0);
+        octx.stroke();
+
+        // Curved wooden hull
+        octx.fillStyle = "#3c2618";
+        octx.strokeStyle = "#1c110a";
+        octx.lineWidth = Math.max(1, 1.5 * s);
+        octx.beginPath();
+        octx.moveTo(17 * s, 0);
+        octx.quadraticCurveTo(8 * s, -8.5 * s, -12 * s, -6.5 * s);
+        octx.lineTo(-16 * s, -4.5 * s);
+        octx.lineTo(-16 * s, 4.5 * s);
+        octx.lineTo(-12 * s, 6.5 * s);
+        octx.quadraticCurveTo(8 * s, 8.5 * s, 17 * s, 0);
+        octx.closePath();
+        octx.fill();
+        octx.stroke();
+
+        // Inner timber deck
+        octx.fillStyle = "#7c5230";
+        octx.beginPath();
+        octx.moveTo(13 * s, 0);
+        octx.quadraticCurveTo(6 * s, -5.8 * s, -10.5 * s, -4.4 * s);
+        octx.lineTo(-13 * s, -3.0 * s);
+        octx.lineTo(-13 * s, 3.0 * s);
+        octx.lineTo(-10.5 * s, 4.4 * s);
+        octx.quadraticCurveTo(6 * s, 5.8 * s, 13 * s, 0);
+        octx.closePath();
+        octx.fill();
+
+        // Aft & main billowing sails
+        const sails = [
+          { sx: -5 * s, len: 11.5 * s, curve: 4.0 * s },
+          { sx: 4.5 * s, len: 13.5 * s, curve: 5.0 * s },
+        ];
+        for (let i = 0; i < sails.length; i++) {
+          const sl = sails[i];
+          // Mast yard
+          octx.strokeStyle = "#2d1a0e";
+          octx.lineWidth = Math.max(1, 1.8 * s);
+          octx.beginPath();
+          octx.moveTo(sl.sx, -sl.len * 0.55);
+          octx.lineTo(sl.sx, sl.len * 0.55);
+          octx.stroke();
+
+          // Billowing cream canvas
+          octx.fillStyle = i === 1 ? "#f2eadb" : "#e3d6c1";
+          octx.strokeStyle = "rgba(82, 62, 42, 0.5)";
+          octx.lineWidth = Math.max(0.8, 1 * s);
+          octx.beginPath();
+          octx.moveTo(sl.sx, -sl.len * 0.55);
+          octx.quadraticCurveTo(sl.sx + sl.curve, 0, sl.sx, sl.len * 0.55);
+          octx.quadraticCurveTo(sl.sx + sl.curve * 0.35, 0, sl.sx, -sl.len * 0.55);
+          octx.fill();
+          octx.stroke();
+        }
+
+        // Tiny fluttering black pirate flag (Jolly Roger pennant)
+        const wave = Math.sin(time * 7.5 + seed * 9.0) * 1.6 * s;
+        octx.fillStyle = "#171412";
+        octx.beginPath();
+        octx.moveTo(4.5 * s, 0);
+        octx.lineTo(-3.5 * s, -2.5 * s + wave);
+        octx.lineTo(-2.5 * s, 0 + wave * 0.6);
+        octx.lineTo(-4.0 * s, 2.2 * s + wave);
+        octx.closePath();
+        octx.fill();
+
+        // Tiny skull dot on flag
+        octx.fillStyle = "#f4f1ea";
+        octx.beginPath();
+        octx.arc(0.8 * s, wave * 0.25, 1.1 * s, 0, Math.PI * 2);
+        octx.fill();
+
+        octx.restore();
+      }
+
+      function drawPortsAndShips(time, dt) {
+        const baseScale = Math.max(0.75, Math.min(1.4, Math.min(vw, vh) / 720)) * cam.zoom;
+
+        // If dragging a ship, show soft dashed spawn zone rings around each placed port
+        if (dragState && dragState.kind === "ship" && ports.length > 0) {
+          octx.save();
+          octx.setLineDash([7, 6]);
+          octx.strokeStyle = "rgba(180, 240, 255, 0.55)";
+          octx.fillStyle = "rgba(110, 210, 245, 0.08)";
+          octx.lineWidth = 2;
+          const rx = (MAX_SHIP_DIST_FROM_PORT / (vw / Math.max(vh, 1))) * vw * cam.zoom;
+          const ry = MAX_SHIP_DIST_FROM_PORT * vh * cam.zoom;
+          for (let i = 0; i < ports.length; i++) {
+            const p = uvToScreen(ports[i].u, ports[i].v);
+            octx.beginPath();
+            octx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+            octx.fill();
+            octx.stroke();
+          }
+          octx.restore();
+        }
+
+        // Draw placed ports
+        for (let i = 0; i < ports.length; i++) {
+          const p = ports[i];
+          p.scale += (1 - p.scale) * Math.min(1, dt * 10);
+          const pos = uvToScreen(p.u, p.v);
+          drawPortShape(pos.x, pos.y, p.waterAngle, baseScale * p.scale, 1.0);
+        }
+
+        // Draw placed pirate ships
+        for (let i = 0; i < ships.length; i++) {
+          const s = ships[i];
+          s.scale += (1 - s.scale) * Math.min(1, dt * 10);
+          const pos = uvToScreen(s.u, s.v);
+          drawPirateShipShape(pos.x, pos.y, s.angle, baseScale * s.scale, time, s.seed, 1.0);
+        }
+
+        // Draw active drag preview under cursor/finger
+        if (dragState) {
+          const ok = dragState.valid;
+          octx.save();
+          octx.strokeStyle = ok ? "rgba(105, 245, 165, 0.92)" : "rgba(255, 105, 95, 0.92)";
+          octx.fillStyle = ok ? "rgba(80, 235, 145, 0.16)" : "rgba(255, 90, 80, 0.16)";
+          octx.lineWidth = 2.5;
+          octx.beginPath();
+          octx.arc(dragState.x, dragState.y, 28 * Math.min(1.3, baseScale), 0, Math.PI * 2);
+          octx.fill();
+          octx.stroke();
+          octx.restore();
+
+          if (dragState.kind === "port") {
+            drawPortShape(dragState.x, dragState.y, dragState.waterAngle, baseScale, 0.88);
+          } else {
+            drawPirateShipShape(dragState.x, dragState.y, dragState.angle, baseScale, time, 0.3, 0.88);
+          }
+        }
+      }
+
+      function clearTreesNear(u, v, radius) {
+        const aspect = vw / Math.max(vh, 1);
+        const r2 = radius * radius;
+        for (const [, t] of trees) {
+          const du = (t.u - u) * aspect;
+          const dv = t.v - v;
+          if (du * du + dv * dv < r2) {
+            t.alive = false;
+          }
+        }
+      }
+
+      function startToolbarDrag(kind, e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (kind === "ship") {
+          if (ships.length >= MAX_SHIPS) {
+            showToast("All 3 pirate ships placed");
+            return;
+          }
+          if (ports.length === 0) {
+            showToast("Place a port on an island shoreline first");
+            return;
+          }
+        }
+
+        pointer.painting = false;
+        const uv = screenToUv(e.clientX, e.clientY);
+        const check = kind === "port" ? evaluatePortSpot(uv.u, uv.v) : evaluateShipSpot(uv.u, uv.v);
+
+        dragState = {
+          kind,
+          pointerId: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          u: uv.u,
+          v: uv.v,
+          valid: check.valid,
+          waterAngle: check.waterAngle || 0,
+          angle: check.angle || 0,
+          reason: check.reason || "",
+        };
+
+        if (!hasPainted) {
+          hasPainted = true;
+          hintEl.classList.add("hidden");
+        }
+      }
+
+      function onDragMove(e) {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        dragState.x = e.clientX;
+        dragState.y = e.clientY;
+        const uv = screenToUv(e.clientX, e.clientY);
+        dragState.u = uv.u;
+        dragState.v = uv.v;
+        const check = dragState.kind === "port" ? evaluatePortSpot(uv.u, uv.v) : evaluateShipSpot(uv.u, uv.v);
+        dragState.valid = check.valid;
+        dragState.waterAngle = check.waterAngle || 0;
+        dragState.angle = check.angle || 0;
+        dragState.reason = check.reason || "";
+      }
+
+      function onDragEnd(e) {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const d = dragState;
+        dragState = null;
+
+        // Ignore if released right back over the bottom toolbar
+        const overToolbar = e.clientY > vh - 76;
+        if (overToolbar) return;
+
+        if (!d.valid) {
+          if (d.reason) showToast(d.reason);
+          return;
+        }
+
+        if (d.kind === "port") {
+          ports.push({
+            u: d.u,
+            v: d.v,
+            waterAngle: d.waterAngle,
+            scale: 0.1,
+          });
+          clearTreesNear(d.u, d.v, 0.044);
+          showToast("Port built! Drag pirate ships nearby");
+        } else if (d.kind === "ship" && ships.length < MAX_SHIPS) {
+          ships.push({
+            u: d.u,
+            v: d.v,
+            angle: d.angle,
+            seed: Math.random(),
+            scale: 0.1,
+          });
+          updateShipButton();
+        }
+      }
+
+      btnPort.addEventListener("pointerdown", (e) => startToolbarDrag("port", e));
+      btnShip.addEventListener("pointerdown", (e) => startToolbarDrag("ship", e));
+      window.addEventListener("pointermove", onDragMove);
+      window.addEventListener("pointerup", onDragEnd);
+      window.addEventListener("pointercancel", onDragEnd);
+
       // --- Main loop ---
       let lastTime = performance.now();
       let startTime = lastTime;
@@ -1097,7 +1655,7 @@
         lastTime = now;
         const elapsed = (now - startTime) / 1000;
 
-        if (pointer.painting && pointers.size === 1) {
+        if (!dragState && pointer.painting && pointers.size === 1) {
           paintStroke(pointer.lastX, pointer.lastY, pointer.x, pointer.y, dt);
           pointer.lastX = pointer.x;
           pointer.lastY = pointer.y;
@@ -1126,6 +1684,7 @@
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         drawTrees(elapsed, dt);
+        drawPortsAndShips(elapsed, dt);
 
         requestAnimationFrame(frame);
       }
