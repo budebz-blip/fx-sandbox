@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>3D Terrain Creator</title>
+  <title>Pirate Island Adventure</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     * {
       box-sizing: border-box;
@@ -19,7 +22,7 @@
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: "Fredoka", ui-rounded, "SF Pro Rounded", "Nunito", "Comic Sans MS", system-ui, sans-serif;
     }
 
     #viewport {
@@ -31,6 +34,7 @@
       touch-action: none;
     }
 
+    /* --- Chunky Wooden Pirate Dock Toolbar --- */
     .toolbar {
       position: fixed;
       left: 50%;
@@ -38,133 +42,294 @@
       transform: translateX(-50%);
       display: flex;
       align-items: center;
-      gap: 7px;
-      padding: 7px 11px;
-      border-radius: 999px;
-      background: rgba(8, 26, 38, 0.74);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
-      color: #eef6f9;
+      gap: 8px;
+      padding: 9px 13px;
+      border-radius: 28px;
+      background: linear-gradient(180deg, #6b4326 0%, #4b2d18 100%);
+      border: 3px solid #f0c259;
+      box-shadow:
+        0 8px 0 #2e190b,
+        0 14px 28px rgba(0, 0, 0, 0.45),
+        inset 0 2px 0 rgba(255, 232, 175, 0.35);
+      color: #fff9eb;
       z-index: 10;
     }
 
+    /* --- Squishy 3D Toy Buttons --- */
     .btn {
       appearance: none;
-      border: 1px solid transparent;
-      background: rgba(255, 255, 255, 0.09);
-      color: #dcebf2;
-      font-size: 13px;
-      font-weight: 600;
-      padding: 7px 12px;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s, border-color 0.15s;
-      white-space: nowrap;
-      touch-action: manipulation;
-    }
-
-    .btn:hover:not(:disabled) {
-      background: rgba(255, 255, 255, 0.18);
-    }
-
-    .btn.active {
-      background: #e6c37a;
-      color: #1c241b;
-      border-color: rgba(255, 255, 255, 0.35);
-    }
-
-    .btn.orbit.active {
-      background: #7fd1e8;
-      color: #0b2430;
-    }
-
-    .btn.drag {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 5px 10px;
-      background: rgba(125, 195, 225, 0.18);
-      color: #e6f6ff;
-      border-color: rgba(155, 215, 240, 0.28);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-bottom: 4px solid #26485e;
+      background: linear-gradient(180deg, #4b8bb0 0%, #346888 100%);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      padding: 8px 13px;
+      min-height: 44px;
+      border-radius: 18px;
+      cursor: pointer;
+      text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.35);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+      transition: transform 0.12s cubic-bezier(0.3, 1.4, 0.5, 1), filter 0.15s, box-shadow 0.15s;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+
+    .btn svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+      flex-shrink: 0;
+      pointer-events: none;
+      filter: drop-shadow(0 1.5px 0 rgba(0, 0, 0, 0.28));
+    }
+
+    .btn:hover:not(:disabled) {
+      filter: brightness(1.09);
+      transform: translateY(-2px);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+
+    .btn.raise {
+      background: linear-gradient(180deg, #62c459 0%, #3d9938 100%);
+      border-bottom-color: #276923;
+    }
+
+    .btn.lower {
+      background: linear-gradient(180deg, #4eaee6 0%, #2c81ba 100%);
+      border-bottom-color: #1c5780;
+    }
+
+    .btn.active {
+      background: linear-gradient(180deg, #ffe066 0%, #f5b324 100%);
+      color: #3d2107;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+      border-color: #fff6c2;
+      border-bottom-color: #b87408;
+      box-shadow: 0 0 0 3px rgba(255, 224, 102, 0.45), 0 4px 12px rgba(0, 0, 0, 0.28);
+      transform: translateY(-2px);
+    }
+
+    .btn.orbit {
+      background: linear-gradient(180deg, #688bd4 0%, #4867b0 100%);
+      border-bottom-color: #2f4680;
+    }
+
+    .btn.orbit.active {
+      background: linear-gradient(180deg, #7be5ff 0%, #38bce0 100%);
+      color: #092c3b;
+      border-color: #d8f8ff;
+      border-bottom-color: #1a7c99;
+      box-shadow: 0 0 0 3px rgba(123, 229, 255, 0.45), 0 4px 12px rgba(0, 0, 0, 0.28);
+    }
+
+    .btn.drag {
+      padding: 6px 12px;
+      background: linear-gradient(180deg, #f0944d 0%, #cc6728 100%);
+      border-color: #ffd3a8;
+      border-bottom-color: #8c3f11;
+      color: #fff9f0;
       cursor: grab;
       touch-action: none;
     }
 
     .btn.drag svg {
-      width: 22px;
-      height: 22px;
-      display: block;
-      pointer-events: none;
+      width: 26px;
+      height: 26px;
     }
 
     .btn.drag.ship {
-      background: rgba(58, 44, 38, 0.68);
-      color: #f6e7d4;
-      border-color: rgba(230, 195, 122, 0.36);
+      background: linear-gradient(180deg, #8e6140 0%, #633e24 100%);
+      border-color: #f3cc7a;
+      border-bottom-color: #3d2311;
+      color: #fff5e0;
+    }
+
+    .btn.icon-only {
+      padding: 8px 11px;
+      min-width: 44px;
+      font-size: 20px;
+      line-height: 1;
     }
 
     .btn.reset {
-      background: rgba(220, 90, 75, 0.24);
-      color: #ffd6d1;
-    }
-
-    .btn.reset:hover {
-      background: rgba(220, 90, 75, 0.38);
+      background: linear-gradient(180deg, #eb6b5e 0%, #c44237 100%);
+      border-color: #ffb8b0;
+      border-bottom-color: #87231b;
+      color: #fff5f4;
     }
 
     .btn.play {
-      background: linear-gradient(135deg, #2fb373, #1e8f5b);
-      color: #f4fff9;
-      border-color: rgba(185, 255, 220, 0.45);
-      box-shadow: 0 0 14px rgba(47, 179, 115, 0.35);
-      padding: 7px 15px;
-    }
-
-    .btn.play:hover:not(:disabled) {
-      background: linear-gradient(135deg, #38c982, #25a368);
+      background: linear-gradient(180deg, #4ce087 0%, #1fb35d 100%);
+      color: #ffffff;
+      font-size: 16px;
+      padding: 8px 18px;
+      border-color: #c2ffda;
+      border-bottom-color: #11753b;
+      box-shadow: 0 0 18px rgba(76, 224, 135, 0.55), 0 4px 12px rgba(0, 0, 0, 0.28);
     }
 
     .btn.play:disabled {
-      background: rgba(255, 255, 255, 0.08);
-      color: rgba(220, 235, 242, 0.55);
+      background: linear-gradient(180deg, #6e635b 0%, #524943 100%);
+      border-color: rgba(255, 255, 255, 0.14);
+      border-bottom-color: #36302c;
+      color: rgba(255, 255, 255, 0.55);
       box-shadow: none;
-      border-color: transparent;
+      animation: none !important;
     }
 
-    .btn.shoot.active {
-      background: #e87747;
-      color: #fff8f2;
-      border-color: rgba(255, 210, 180, 0.48);
+    .btn.move {
+      background: linear-gradient(180deg, #5ccdff 0%, #2496d6 100%);
+      border-color: #c2edff;
+      border-bottom-color: #136191;
+      color: #ffffff;
     }
 
     .btn.move.active {
-      background: #58c0e6;
-      color: #08222e;
-      border-color: rgba(215, 246, 255, 0.45);
+      background: linear-gradient(180deg, #7fe0ff 0%, #2db0f2 100%);
+      color: #072b40;
+      border-color: #ffffff;
+      border-bottom-color: #116ea1;
+      box-shadow: 0 0 0 3px rgba(127, 224, 255, 0.55), 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .btn.shoot {
+      background: linear-gradient(180deg, #ff8f47 0%, #de4f26 100%);
+      border-color: #ffd0ad;
+      border-bottom-color: #962b0e;
+      color: #ffffff;
+    }
+
+    .btn.shoot.active {
+      background: linear-gradient(180deg, #ffaa52 0%, #f05522 100%);
+      color: #ffffff;
+      border-color: #fff1b8;
+      border-bottom-color: #9e2c09;
+      box-shadow: 0 0 0 3px rgba(255, 170, 82, 0.58), 0 4px 12px rgba(0, 0, 0, 0.3);
     }
 
     .btn.end-turn {
-      background: rgba(230, 195, 122, 0.22);
-      color: #ffe8b5;
-      border-color: rgba(230, 195, 122, 0.36);
-    }
-
-    .btn.end-turn:hover:not(:disabled) {
-      background: rgba(230, 195, 122, 0.35);
+      background: linear-gradient(180deg, #ffd75e 0%, #e6a31e 100%);
+      color: #3d2206;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+      border-color: #fff3b8;
+      border-bottom-color: #a66a07;
     }
 
     .btn:disabled {
-      opacity: 0.42;
+      opacity: 0.52;
       cursor: not-allowed;
+      transform: none !important;
+    }
+
+    @keyframes gentleBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-4px) scale(1.05); }
+    }
+
+    @keyframes glowPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 224, 102, 0.75), 0 4px 10px rgba(0, 0, 0, 0.25); }
+      50% { box-shadow: 0 0 0 6px rgba(255, 224, 102, 0.0), 0 4px 14px rgba(255, 224, 102, 0.45); }
+    }
+
+    .ready-pulse {
+      animation: gentleBounce 1.25s ease-in-out infinite;
+    }
+
+    .step-nudge {
+      animation: glowPulse 1.5s ease-in-out infinite;
     }
 
     .hidden-ui {
       display: none !important;
     }
 
+    /* --- Kid-Friendly 3-Step Visual Island Builder Quest Bar --- */
+    .quest-bar {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top, 12px));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(107, 67, 38, 0.94), rgba(69, 41, 21, 0.94));
+      border: 3px solid #f0c259;
+      box-shadow: 0 6px 0 #2e190b, 0 10px 22px rgba(0, 0, 0, 0.34);
+      z-index: 10;
+      white-space: nowrap;
+    }
+
+    .quest-step {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: rgba(255, 245, 225, 0.72);
+      background: rgba(0, 0, 0, 0.22);
+      border: 2px solid transparent;
+      transition: all 0.22s ease;
+    }
+
+    .quest-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      font-size: 12.5px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff6dc;
+    }
+
+    .quest-step.current {
+      background: linear-gradient(180deg, #ffe066, #f2b429);
+      color: #3b2006;
+      border-color: #fff7cc;
+      box-shadow: 0 2px 10px rgba(255, 212, 74, 0.45);
+      transform: scale(1.04);
+    }
+
+    .quest-step.current .quest-num {
+      background: #472508;
+      color: #ffe885;
+    }
+
+    .quest-step.done {
+      background: rgba(65, 204, 114, 0.26);
+      color: #b8ffd2;
+      border-color: rgba(112, 238, 158, 0.55);
+    }
+
+    .quest-step.done .quest-num {
+      background: #30c767;
+      color: #ffffff;
+    }
+
+    .quest-arrow {
+      color: rgba(242, 202, 108, 0.75);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    /* --- Top Battle HUD --- */
     .battle-hud {
       position: fixed;
       top: max(12px, env(safe-area-inset-top, 12px));
@@ -172,154 +337,245 @@
       transform: translateX(-50%);
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 7px 15px;
+      gap: 14px;
+      padding: 8px 16px;
       border-radius: 999px;
-      background: rgba(8, 24, 36, 0.78);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-      color: #eef6f9;
-      font-size: 13px;
-      font-weight: 600;
+      background: linear-gradient(180deg, rgba(107, 67, 38, 0.95), rgba(69, 41, 21, 0.95));
+      border: 3px solid #f0c259;
+      box-shadow: 0 6px 0 #2e190b, 0 12px 26px rgba(0, 0, 0, 0.38);
+      color: #fff9eb;
+      font-size: 14.5px;
+      font-weight: 700;
       z-index: 11;
       white-space: nowrap;
     }
 
     .turn-pill {
-      padding: 3px 10px;
+      padding: 5px 14px;
       border-radius: 999px;
-      font-size: 11.5px;
+      font-size: 13.5px;
       font-weight: 700;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.03em;
       text-transform: uppercase;
-      background: rgba(47, 179, 115, 0.28);
-      color: #9bf7c6;
-      border: 1px solid rgba(115, 235, 175, 0.38);
+      background: linear-gradient(180deg, #4ce087, #22ad5b);
+      color: #ffffff;
+      text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.28);
+      border: 2px solid #c2ffda;
+      box-shadow: 0 2px 10px rgba(76, 224, 135, 0.45);
     }
 
     .turn-pill.enemy {
-      background: rgba(220, 72, 62, 0.30);
-      color: #ffb8b2;
-      border-color: rgba(255, 130, 120, 0.42);
+      background: linear-gradient(180deg, #ff6b5c, #cc2d23);
+      color: #ffffff;
+      border-color: #ffc2bc;
+      box-shadow: 0 2px 10px rgba(255, 86, 70, 0.5);
     }
 
     .action-pips {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      font-size: 12px;
-      color: rgba(238, 246, 249, 0.9);
+      gap: 7px;
+      font-size: 13.5px;
+      color: #fff3d1;
     }
 
     .pip {
-      width: 11px;
-      height: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
       border-radius: 50%;
-      background: #f5c969;
-      box-shadow: 0 0 8px rgba(245, 201, 105, 0.7);
-      border: 1px solid rgba(255, 245, 210, 0.75);
-      transition: transform 0.2s, opacity 0.2s, background 0.2s;
+      background: radial-gradient(circle at 35% 30%, #fff4a8, #f7b728 65%, #c97708);
+      box-shadow: 0 0 10px rgba(255, 206, 72, 0.8), inset 0 -2px 0 rgba(120, 62, 0, 0.4);
+      border: 2px solid #fff8cf;
+      transition: transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.2s, filter 0.2s;
+    }
+
+    .pip svg {
+      width: 14px;
+      height: 14px;
+      display: block;
     }
 
     .pip.used {
-      background: rgba(255, 255, 255, 0.16);
-      box-shadow: none;
+      background: rgba(0, 0, 0, 0.35);
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
       border-color: rgba(255, 255, 255, 0.2);
-      transform: scale(0.82);
+      transform: scale(0.78);
+      opacity: 0.45;
     }
 
     .fleet-stats {
       display: inline-flex;
       align-items: center;
-      gap: 9px;
-      font-size: 12px;
-      color: rgba(230, 244, 252, 0.88);
+      gap: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.26);
+      font-size: 14.5px;
+      color: #fff8e6;
     }
 
     .fleet-tag {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
     }
 
-    .dot-ally {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #f2cf7e;
+    .fleet-tag svg {
+      width: 18px;
+      height: 18px;
+      display: block;
     }
 
-    .dot-enemy {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: #e64b45;
+    /* --- Floating Kid Tip & Live Cannon Power Meter above Battle Toolbar --- */
+    .battle-helper-wrap {
+      position: fixed;
+      left: 50%;
+      bottom: calc(max(14px, env(safe-area-inset-bottom, 14px)) + 74px);
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 10;
     }
 
+    .battle-tip {
+      padding: 6px 15px;
+      border-radius: 999px;
+      background: rgba(22, 46, 66, 0.84);
+      border: 2px solid rgba(154, 224, 255, 0.5);
+      color: #eef9ff;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+      white-space: nowrap;
+    }
+
+    .power-meter {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(84, 42, 18, 0.95), rgba(54, 25, 10, 0.95));
+      border: 2.5px solid #ffd466;
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.4);
+      color: #fff4c7;
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .power-track {
+      width: 130px;
+      height: 14px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 2px solid rgba(255, 224, 140, 0.45);
+      overflow: hidden;
+    }
+
+    .power-fill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #ffe45e, #ff8f2b 58%, #ff3b26);
+      transition: width 0.04s linear;
+    }
+
+    /* --- Celebratory Game Over Banner --- */
     .battle-banner {
       position: fixed;
       inset: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(4, 14, 22, 0.48);
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
+      background: rgba(6, 22, 36, 0.55);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
       z-index: 20;
     }
 
     .battle-card {
-      background: rgba(10, 28, 42, 0.92);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      border-radius: 22px;
-      padding: 24px 30px;
+      background: linear-gradient(180deg, #754a2a 0%, #4d2e18 100%);
+      border: 4px solid #f5c95d;
+      border-radius: 30px;
+      padding: 26px 32px;
       text-align: center;
-      color: #f0f8fc;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
-      max-width: 340px;
+      color: #fffaf0;
+      box-shadow: 0 10px 0 #2e190b, 0 22px 52px rgba(0, 0, 0, 0.55);
+      max-width: 360px;
+      width: calc(100vw - 32px);
+    }
+
+    .banner-icon {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff0a3, #f0ae24);
+      border: 3px solid #fff8d6;
+      box-shadow: 0 5px 18px rgba(255, 200, 60, 0.45);
+    }
+
+    .banner-icon svg {
+      width: 42px;
+      height: 42px;
     }
 
     .battle-card h2 {
-      font-size: 24px;
+      font-size: 30px;
       margin-bottom: 8px;
       letter-spacing: 0.02em;
+      color: #ffe87a;
+      text-shadow: 0 3px 0 #452408;
     }
 
     .battle-card p {
-      font-size: 13.5px;
-      color: rgba(222, 240, 250, 0.84);
-      margin-bottom: 18px;
+      font-size: 15.5px;
+      color: #fff4de;
+      margin-bottom: 20px;
       line-height: 1.45;
     }
 
     .battle-card-actions {
       display: flex;
-      gap: 10px;
+      gap: 12px;
       justify-content: center;
+      flex-wrap: wrap;
     }
 
+    /* --- Count Badge & Brush Size --- */
     .count-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 18px;
-      height: 18px;
-      padding: 0 5px;
+      min-width: 24px;
+      height: 24px;
+      padding: 0 6px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 13.5px;
       font-weight: 700;
-      background: rgba(230, 195, 122, 0.94);
-      color: #1e1915;
+      background: linear-gradient(180deg, #ffe26a, #f2aa1d);
+      color: #3b2006;
+      border: 2px solid #fff8cf;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
       line-height: 1;
       pointer-events: none;
     }
 
     .sep {
-      width: 1px;
-      height: 20px;
-      background: rgba(255, 255, 255, 0.18);
+      width: 2px;
+      height: 28px;
+      border-radius: 2px;
+      background: rgba(245, 205, 118, 0.35);
       margin: 0 1px;
     }
 
@@ -327,87 +583,133 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 12px;
-      color: rgba(238, 246, 249, 0.85);
-      padding: 0 2px;
+      padding: 6px 10px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.24);
+      border: 1.5px solid rgba(255, 224, 150, 0.28);
+    }
+
+    .dot-sm {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffe380;
+      flex-shrink: 0;
+    }
+
+    .dot-lg {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffe380;
+      flex-shrink: 0;
     }
 
     input[type="range"] {
-      width: 72px;
-      accent-color: #e6c37a;
+      -webkit-appearance: none;
+      appearance: none;
+      width: 78px;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      outline: none;
       cursor: pointer;
     }
 
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff4a8, #f2ad24);
+      border: 2.5px solid #fffbe0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff4a8, #f2ad24);
+      border: 2.5px solid #fffbe0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+
+    /* Hidden legacy hint holder kept for safe JS reference */
     .hint {
-      position: fixed;
-      top: max(12px, env(safe-area-inset-top, 12px));
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(8, 26, 38, 0.56);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      color: rgba(240, 249, 255, 0.92);
-      font-size: 12.5px;
-      pointer-events: none;
-      transition: opacity 0.6s ease;
-      z-index: 10;
-      white-space: nowrap;
+      display: none;
     }
 
-    .hint.hidden {
-      opacity: 0;
-    }
-
+    /* --- Comic-Bubble Toast --- */
     .toast {
       position: fixed;
-      top: max(54px, env(safe-area-inset-top, 54px));
+      top: max(70px, env(safe-area-inset-top, 70px));
       left: 50%;
-      transform: translateX(-50%);
-      padding: 6px 14px;
+      transform: translateX(-50%) scale(0.92);
+      padding: 8px 18px;
       border-radius: 999px;
-      background: rgba(20, 16, 14, 0.82);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 210, 175, 0.28);
-      color: #ffe9d2;
-      font-size: 12px;
-      font-weight: 500;
+      background: linear-gradient(180deg, #fff5d6, #ffe299);
+      border: 3px solid #9c5b1a;
+      box-shadow: 0 4px 0 #5c320a, 0 10px 22px rgba(0, 0, 0, 0.32);
+      color: #3d2107;
+      font-size: 14.5px;
+      font-weight: 700;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.22s ease;
-      z-index: 12;
+      transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1);
+      z-index: 14;
       white-space: nowrap;
     }
 
     .toast.show {
       opacity: 1;
+      transform: translateX(-50%) scale(1);
     }
 
-    @media (max-width: 700px) {
+    @media (max-width: 820px) {
       .toolbar {
         flex-wrap: wrap;
         justify-content: center;
-        max-width: calc(100vw - 16px);
-        border-radius: 20px;
+        max-width: calc(100vw - 14px);
+        border-radius: 22px;
         gap: 6px;
         padding: 7px 9px;
       }
-      .battle-hud {
+      .quest-bar, .battle-hud {
         flex-wrap: wrap;
         justify-content: center;
-        max-width: calc(100vw - 16px);
-        border-radius: 16px;
-        gap: 8px;
-        padding: 6px 11px;
-      }
-      .btn {
-        font-size: 12px;
+        max-width: calc(100vw - 14px);
+        border-radius: 18px;
+        gap: 6px;
         padding: 6px 10px;
       }
+      .quest-arrow {
+        display: none;
+      }
+      .btn {
+        font-size: 13px;
+        padding: 7px 10px;
+        min-height: 40px;
+      }
+      .btn svg {
+        width: 19px;
+        height: 19px;
+      }
+      .battle-helper-wrap {
+        bottom: calc(max(14px, env(safe-area-inset-bottom, 14px)) + 102px);
+      }
+      .battle-tip {
+        font-size: 12px;
+        padding: 5px 11px;
+        max-width: calc(100vw - 24px);
+        white-space: normal;
+        text-align: center;
+      }
       input[type="range"] {
-        width: 54px;
+        width: 56px;
       }
       .sep {
         display: none;
@@ -418,90 +720,196 @@
 <body>
   <canvas id="viewport"></canvas>
 
-  <div id="hint" class="hint">Draw to raise 3D islands · Place a dock &amp; ships · Press Play to battle!</div>
+  <div id="hint" class="hint"></div>
   <div id="toast" class="toast"></div>
+
+  <!-- 3-Step Visual Quest Guide for Kids (Setup Mode) -->
+  <div id="setupQuest" class="quest-bar" aria-live="polite">
+    <span id="qStep1" class="quest-step current"><span class="quest-num">1</span>Draw Island</span>
+    <span class="quest-arrow">›</span>
+    <span id="qStep2" class="quest-step"><span class="quest-num">2</span>Drag Dock</span>
+    <span class="quest-arrow">›</span>
+    <span id="qStep3" class="quest-step"><span class="quest-num">3</span>Add Ships</span>
+  </div>
 
   <!-- Top Battle HUD (visible only during Play mode) -->
   <div id="battleHud" class="battle-hud hidden-ui" aria-live="polite">
-    <span id="turnPill" class="turn-pill">Your Turn</span>
-    <span class="action-pips" title="Actions remaining this turn">
-      <span>Actions</span>
-      <span id="pip1" class="pip"></span>
-      <span id="pip2" class="pip"></span>
+    <span id="turnPill" class="turn-pill">Your Turn!</span>
+    <span class="action-pips" title="Moves left this turn">
+      <span>Turns</span>
+      <span id="pip1" class="pip">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,1.5 12.6,7 18.6,7.6 14,11.6 15.4,17.5 10,14.3 4.6,17.5 6,11.6 1.4,7.6 7.4,7" fill="#fffef2"/></svg>
+      </span>
+      <span id="pip2" class="pip">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><polygon points="10,1.5 12.6,7 18.6,7.6 14,11.6 15.4,17.5 10,14.3 4.6,17.5 6,11.6 1.4,7.6 7.4,7" fill="#fffef2"/></svg>
+      </span>
     </span>
     <span class="fleet-stats">
-      <span class="fleet-tag"><span class="dot-ally"></span><span id="allyCount">0</span></span>
-      <span class="fleet-tag"><span class="dot-enemy"></span><span id="enemyCount">0</span></span>
+      <span class="fleet-tag" title="Your ships">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 15 L21 15 L18 20 L6 20 Z" fill="#a86832" stroke="#3b200a" stroke-width="1.5"/>
+          <path d="M12 4 L19 13 L12 13 Z" fill="#fff5de" stroke="#5c4223" stroke-width="1.2"/>
+          <path d="M11 6 L6 13 L11 13 Z" fill="#f0dfb8" stroke="#5c4223" stroke-width="1.2"/>
+        </svg>
+        <span id="allyCount">0</span>
+      </span>
+      <span style="opacity:0.45">vs</span>
+      <span class="fleet-tag" title="Enemy ships">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 15 L21 15 L18 20 L6 20 Z" fill="#2c2e38" stroke="#111" stroke-width="1.5"/>
+          <path d="M12 4 L19 13 L12 13 Z" fill="#e63935" stroke="#5e1010" stroke-width="1.2"/>
+          <path d="M11 6 L6 13 L11 13 Z" fill="#bd2420" stroke="#5e1010" stroke-width="1.2"/>
+        </svg>
+        <span id="enemyCount">0</span>
+      </span>
     </span>
   </div>
 
   <!-- Setup Mode Toolbar -->
-  <div id="setupToolbar" class="toolbar" role="toolbar" aria-label="3D terrain controls">
-    <button id="btnRaise" class="btn active" type="button">Raise</button>
-    <button id="btnLower" class="btn" type="button">Lower</button>
-    <button id="btnOrbit" class="btn orbit" type="button" title="Orbit and tilt camera with one finger">Orbit</button>
-    <div class="sep"></div>
-    <label class="size-wrap" for="brushSize">
-      <span>Size</span>
-      <input id="brushSize" type="range" min="4" max="60" value="12" step="0.5" />
-    </label>
-    <div class="sep"></div>
-    <button id="btnPort" class="btn drag" type="button" aria-label="Drag dock onto an island shoreline" title="Drag onto an island shoreline">
-      <svg viewBox="0 0 28 28" aria-hidden="true">
-        <rect x="10" y="9" width="14" height="10" rx="1.2" fill="#9c6638" stroke="#472b15" stroke-width="1.3"/>
-        <line x1="14" y1="9.5" x2="14" y2="18.5" stroke="#4f2f16" stroke-width="1"/>
-        <line x1="18" y1="9.5" x2="18" y2="18.5" stroke="#4f2f16" stroke-width="1"/>
-        <rect x="21" y="5" width="4.5" height="18" rx="1.2" fill="#8b5930" stroke="#472b15" stroke-width="1.3"/>
-        <circle cx="15" cy="8.2" r="1.5" fill="#3f2614"/>
-        <circle cx="15" cy="19.8" r="1.5" fill="#3f2614"/>
-        <circle cx="23.2" cy="5.8" r="1.4" fill="#3f2614"/>
-        <circle cx="23.2" cy="22.2" r="1.4" fill="#3f2614"/>
-        <rect x="2.5" y="6" width="9.5" height="16" rx="1.4" fill="#c4513f" stroke="#4d261d" stroke-width="1.3"/>
-        <line x1="7.2" y1="6.8" x2="7.2" y2="21.2" stroke="#eb8f7c" stroke-width="1.5"/>
+  <div id="setupToolbar" class="toolbar" role="toolbar" aria-label="Island builder tools">
+    <button id="btnRaise" class="btn raise active" type="button" title="Draw to build land up">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 19 L10 8 L15 14 L18 10 L22 19 Z" fill="#5ce67a" stroke="#1b5927" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M12 3 L12 11 M8.5 6.5 L12 3 L15.5 6.5" fill="none" stroke="#fff7b8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
+      <span>Build</span>
     </button>
-    <button id="btnShip" class="btn drag ship" type="button" aria-label="Drag pirate ship into water near dock" title="Drag into water close to a port">
+    <button id="btnLower" class="btn lower" type="button" title="Draw to dig land down">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 16 Q6 13 10 16 T18 16 T22 16 L22 20 L2 20 Z" fill="#7ce8ff" stroke="#165d85" stroke-width="1.6"/>
+        <path d="M12 3 L12 12 M8.5 8.5 L12 12 L15.5 8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Dig</span>
+    </button>
+    <button id="btnOrbit" class="btn orbit" type="button" title="Spin and tilt the camera">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <polygon points="12,5 15,12 12,11 9,12" fill="#ffe266"/>
+        <polygon points="12,19 15,12 12,13 9,12" fill="#9ae6ff"/>
+      </svg>
+      <span>Look</span>
+    </button>
+
+    <label class="size-wrap" for="brushSize" title="Brush size">
+      <span class="dot-sm" aria-hidden="true"></span>
+      <input id="brushSize" type="range" min="4" max="60" value="14" step="0.5" aria-label="Brush size" />
+      <span class="dot-lg" aria-hidden="true"></span>
+    </label>
+
+    <div class="sep"></div>
+
+    <button id="btnPort" class="btn drag" type="button" aria-label="Drag dock onto an island shoreline" title="Drag dock onto the beach!">
       <svg viewBox="0 0 28 28" aria-hidden="true">
-        <line x1="20" y1="14" x2="26.5" y2="14" stroke="#7d5230" stroke-width="2" stroke-linecap="round"/>
-        <path d="M22.5 14 Q16 7.5 6.5 9.2 L3.5 11 L3.5 17 L6.5 18.8 Q16 20.5 22.5 14 Z" fill="#4f321d" stroke="#1e120a" stroke-width="1.3"/>
-        <path d="M19.5 14 Q14.5 9.6 7.5 10.8 L5.5 12 L5.5 16 L7.5 17.2 Q14.5 18.4 19.5 14 Z" fill="#8b5d38"/>
-        <path d="M9.5 8.8 Q13.5 14 9.5 19.2 Q11.2 14 9.5 8.8 Z" fill="#e6d9c4" stroke="#5b4630" stroke-width="0.9"/>
-        <path d="M15.2 8 Q19.8 14 15.2 20 Q17.2 14 15.2 8 Z" fill="#f5ede0" stroke="#5b4630" stroke-width="0.9"/>
-        <line x1="9.5" y1="8.4" x2="9.5" y2="19.6" stroke="#2d1a0e" stroke-width="1.3" stroke-linecap="round"/>
-        <line x1="15.2" y1="7.6" x2="15.2" y2="20.4" stroke="#2d1a0e" stroke-width="1.4" stroke-linecap="round"/>
-        <polygon points="15.2,14 9.6,12 10.6,14 9.4,16" fill="#171412"/>
-        <circle cx="12.6" cy="14" r="0.85" fill="#f5f1e8"/>
+        <rect x="10" y="9" width="14" height="10" rx="1.5" fill="#b8773f" stroke="#472b15" stroke-width="1.5"/>
+        <line x1="14" y1="9.5" x2="14" y2="18.5" stroke="#523015" stroke-width="1.2"/>
+        <line x1="18" y1="9.5" x2="18" y2="18.5" stroke="#523015" stroke-width="1.2"/>
+        <rect x="21" y="5" width="4.5" height="18" rx="1.4" fill="#9c6333" stroke="#472b15" stroke-width="1.5"/>
+        <rect x="2.5" y="6" width="9.5" height="16" rx="1.8" fill="#e05643" stroke="#592218" stroke-width="1.5"/>
+        <line x1="7.2" y1="6.8" x2="7.2" y2="21.2" stroke="#ffa899" stroke-width="1.8"/>
+      </svg>
+      <span>Dock</span>
+    </button>
+    <button id="btnShip" class="btn drag ship" type="button" aria-label="Drag pirate ship into water near dock" title="Drag pirate ships into the water!">
+      <svg viewBox="0 0 28 28" aria-hidden="true">
+        <line x1="20" y1="14" x2="26.5" y2="14" stroke="#99643a" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M22.5 14 Q16 7.5 6.5 9.2 L3.5 11 L3.5 17 L6.5 18.8 Q16 20.5 22.5 14 Z" fill="#5e3b22" stroke="#1e120a" stroke-width="1.4"/>
+        <path d="M19.5 14 Q14.5 9.6 7.5 10.8 L5.5 12 L5.5 16 L7.5 17.2 Q14.5 18.4 19.5 14 Z" fill="#9e6b40"/>
+        <path d="M9.5 8.8 Q13.5 14 9.5 19.2 Q11.2 14 9.5 8.8 Z" fill="#f5e9d4" stroke="#5b4630" stroke-width="1"/>
+        <path d="M15.2 8 Q19.8 14 15.2 20 Q17.2 14 15.2 8 Z" fill="#fffaf0" stroke="#5b4630" stroke-width="1"/>
+        <polygon points="15.2,14 9.6,11.8 10.7,14 9.4,16.2" fill="#171412"/>
+        <circle cx="12.6" cy="14" r="1.0" fill="#ffffff"/>
       </svg>
       <span id="shipCount" class="count-badge">3</span>
     </button>
+
     <div class="sep"></div>
-    <button id="btnZoomOut" class="btn" type="button" aria-label="Zoom out" title="Zoom out">−</button>
-    <button id="btnZoomIn" class="btn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+
+    <button id="btnZoomOut" class="btn icon-only" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+    <button id="btnZoomIn" class="btn icon-only" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+
     <div class="sep"></div>
-    <button id="btnPlay" class="btn play" type="button" disabled title="Place a dock and at least one ship to battle">Play</button>
-    <button id="btnReset" class="btn reset" type="button">Reset</button>
+
+    <button id="btnPlay" class="btn play" type="button" disabled title="Build an island, add a dock & a ship to play!">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <polygon points="6,4 20,12 6,20" fill="#ffffff" stroke="#106633" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+      <span>PLAY!</span>
+    </button>
+    <button id="btnReset" class="btn reset icon-only" type="button" aria-label="Start over" title="Start over with a fresh ocean">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M19 8 A7.5 7.5 0 1 0 20 14" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+        <polygon points="19,3.5 21.5,9.5 15.5,8.8" fill="#ffffff"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Live Battle Tip & Cannon Power Meter (Play Mode only) -->
+  <div id="battleHelperWrap" class="battle-helper-wrap hidden-ui">
+    <div id="powerMeter" class="power-meter hidden-ui">
+      <span>Cannon Power</span>
+      <div class="power-track"><div id="powerFill" class="power-fill"></div></div>
+    </div>
+    <div id="battleTip" class="battle-tip">Tap inside the blue circle to sail — or pull back from a ship to fire!</div>
   </div>
 
   <!-- Play Mode Battle Toolbar (replaces setup toolbar during battle) -->
   <div id="battleToolbar" class="toolbar hidden-ui" role="toolbar" aria-label="Naval battle controls">
-    <button id="btnBattleMove" class="btn move active" type="button" title="Tap water near selected ship to sail">Move</button>
-    <button id="btnBattleShoot" class="btn shoot" type="button" title="Pull back from ship to charge cannon and release to fire">Shoot</button>
-    <button id="btnEndTurn" class="btn end-turn" type="button" title="End your turn early">End Turn</button>
+    <button id="btnBattleMove" class="btn move active" type="button" title="Tap inside the blue circle to sail your ship">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 17 L20 17 L17.5 20.5 L6.5 20.5 Z" fill="#fff6e0" stroke="#154d70" stroke-width="1.4"/>
+        <path d="M12 4 L19 15 L12 15 Z" fill="#ffffff" stroke="#154d70" stroke-width="1.3" stroke-linejoin="round"/>
+        <path d="M11 7 L6 15 L11 15 Z" fill="#d9f4ff" stroke="#154d70" stroke-width="1.3" stroke-linejoin="round"/>
+      </svg>
+      <span>Sail</span>
+    </button>
+    <button id="btnBattleShoot" class="btn shoot" type="button" title="Pull back behind your ship to charge cannon and let go!">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="9.5" cy="14" r="5" fill="#2c2d33" stroke="#fff3d1" stroke-width="1.5"/>
+        <path d="M13 10.5 L18 5.5" stroke="#ffdf6e" stroke-width="2.4" stroke-linecap="round"/>
+        <polygon points="19.5,2.5 20.4,5 23,5.4 20.8,7 21.4,9.5 19.2,8 17,9.4 17.8,6.8 15.8,5.2 18.4,4.9" fill="#fff37a"/>
+      </svg>
+      <span>Fire!</span>
+    </button>
+    <button id="btnEndTurn" class="btn end-turn" type="button" title="Finish your turn now">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <polygon points="5,5 13,12 5,19" fill="#3d2206"/>
+        <polygon points="13,5 21,12 13,19" fill="#3d2206"/>
+      </svg>
+      <span>Done</span>
+    </button>
     <div class="sep"></div>
-    <button id="btnBattleOrbit" class="btn orbit" type="button" title="Orbit camera">Orbit</button>
-    <button id="btnBattleZoomOut" class="btn" type="button" aria-label="Zoom out">−</button>
-    <button id="btnBattleZoomIn" class="btn" type="button" aria-label="Zoom in">+</button>
+    <button id="btnBattleOrbit" class="btn orbit" type="button" title="Spin and tilt the camera">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="#ffffff" stroke-width="2"/>
+        <polygon points="12,5 15,12 12,11 9,12" fill="#ffe266"/>
+        <polygon points="12,19 15,12 12,13 9,12" fill="#9ae6ff"/>
+      </svg>
+      <span>Look</span>
+    </button>
+    <button id="btnBattleZoomOut" class="btn icon-only" type="button" aria-label="Zoom out">−</button>
+    <button id="btnBattleZoomIn" class="btn icon-only" type="button" aria-label="Zoom in">+</button>
     <div class="sep"></div>
-    <button id="btnBackSetup" class="btn reset" type="button" title="Return to island builder">Edit</button>
+    <button id="btnBackSetup" class="btn reset" type="button" title="Go back to build your island">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 19 L10 8 L15 14 L18 10 L22 19 Z" fill="#fff4d6" stroke="#7a1c15" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+      <span>Build</span>
+    </button>
   </div>
 
   <!-- Victory / Defeat Overlay -->
   <div id="battleBanner" class="battle-banner hidden-ui">
     <div class="battle-card">
-      <h2 id="bannerTitle">Victory!</h2>
-      <p id="bannerText">All enemy warships have been sent to the bottom.</p>
+      <div id="bannerIcon" class="banner-icon">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <path d="M6 25 L4 11 L12 17 L18 7 L24 17 L32 11 L30 25 Z" fill="#fff8cc" stroke="#8f5106" stroke-width="2.2" stroke-linejoin="round"/>
+          <rect x="6" y="25" width="24" height="4.5" rx="2" fill="#ffe270" stroke="#8f5106" stroke-width="2"/>
+        </svg>
+      </div>
+      <h2 id="bannerTitle">Hooray! You Win!</h2>
+      <p id="bannerText">You sunk all the enemy ships! Your pirate island is safe!</p>
       <div class="battle-card-actions">
-        <button id="btnRematch" class="btn play" type="button">Play Again</button>
+        <button id="btnRematch" class="btn play" type="button">Play Again!</button>
         <button id="btnBannerEdit" class="btn" type="button">Edit Island</button>
       </div>
     </div>
@@ -513,8 +921,16 @@
     const canvas = document.getElementById("viewport");
     const hintEl = document.getElementById("hint");
     const toastEl = document.getElementById("toast");
+    const setupQuest = document.getElementById("setupQuest");
+    const qStep1 = document.getElementById("qStep1");
+    const qStep2 = document.getElementById("qStep2");
+    const qStep3 = document.getElementById("qStep3");
     const setupToolbar = document.getElementById("setupToolbar");
     const battleToolbar = document.getElementById("battleToolbar");
+    const battleHelperWrap = document.getElementById("battleHelperWrap");
+    const battleTip = document.getElementById("battleTip");
+    const powerMeter = document.getElementById("powerMeter");
+    const powerFill = document.getElementById("powerFill");
     const battleHud = document.getElementById("battleHud");
     const turnPill = document.getElementById("turnPill");
     const pip1 = document.getElementById("pip1");
@@ -522,6 +938,7 @@
     const allyCountEl = document.getElementById("allyCount");
     const enemyCountEl = document.getElementById("enemyCount");
     const battleBanner = document.getElementById("battleBanner");
+    const bannerIcon = document.getElementById("bannerIcon");
     const bannerTitle = document.getElementById("bannerTitle");
     const bannerText = document.getElementById("bannerText");
     const btnRematch = document.getElementById("btnRematch");
@@ -2612,12 +3029,35 @@
       toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
     }
 
+    let hasIsland = false;
+
+    function updateSetupQuest() {
+      const hasDock = ports.length >= 1;
+      const hasShip = ships.length >= 1;
+      const ready = hasDock && hasShip;
+
+      const setStep = (el, num, done, current, label) => {
+        el.classList.toggle("done", done);
+        el.classList.toggle("current", !done && current);
+        el.innerHTML = `<span class="quest-num">${done ? "✓" : num}</span>${label}`;
+      };
+
+      setStep(qStep1, 1, hasIsland, !hasIsland, hasIsland ? "Island!" : "Draw Island");
+      setStep(qStep2, 2, hasDock, hasIsland && !hasDock, hasDock ? "Dock!" : "Drag Dock");
+      setStep(qStep3, 3, hasShip, hasDock && !hasShip, hasShip ? "Ships!" : "Add Ships");
+
+      btnPort.classList.toggle("step-nudge", hasIsland && !hasDock);
+      btnShip.classList.toggle("step-nudge", hasDock && !hasShip);
+      btnPlay.classList.toggle("ready-pulse", ready);
+    }
+
     function updatePlayButton() {
       const ready = ports.length >= 1 && ships.length >= 1;
       btnPlay.disabled = !ready;
       btnPlay.title = ready
-        ? "Start naval battle!"
-        : "Place a dock and at least one ship to battle";
+        ? "Start the pirate battle!"
+        : "Build an island, add a dock & a ship to play!";
+      updateSetupQuest();
     }
 
     function updateShipButton() {
@@ -2629,6 +3069,7 @@
 
     function resetWorld() {
       if (typeof clearBattleEntities === "function") clearBattleEntities();
+      hasIsland = false;
       for (let z = 0; z < GRID; z++) {
         const nz = z / SEG;
         for (let x = 0; x < GRID; x++) {
@@ -2698,6 +3139,7 @@
 
       const blockRaise = strength > 0 && ports.length > 0;
       let modified = false;
+      let roseLand = false;
 
       for (let z = minZ; z <= maxZ; z++) {
         const dz = (z - gz) / rGrid;
@@ -2716,6 +3158,7 @@
           const idx = z * GRID + x;
           const next = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, heightData[idx] + strength * falloff));
           heightData[idx] = next;
+          if (next > 0.65) roseLand = true;
           modified = true;
         }
       }
@@ -2727,6 +3170,10 @@
         if (maxZ > dirtyMaxZ) dirtyMaxZ = maxZ;
         terrainDirty = true;
         updateTreesNear(wx, wz, brushRadius);
+        if (roseLand && !hasIsland) {
+          hasIsland = true;
+          updateSetupQuest();
+        }
       }
     }
 
@@ -2947,20 +3394,20 @@
     moveRangeRing.renderOrder = 6;
     scene.add(moveRangeRing);
 
-    // Short fading cannon aiming indicator (stops at AIM_INDICATOR_LEN — beyond is guesswork!)
+    // Full-length curved cannon aiming arc + landing bullseye target for easy kid-friendly aiming
     const aimGroup = new THREE.Group();
     aimGroup.visible = false;
     scene.add(aimGroup);
 
-    const AIM_BEAD_COUNT = 9;
-    const aimBeadGeo = new THREE.SphereGeometry(0.55, 8, 6);
+    const AIM_BEAD_COUNT = 20;
+    const aimBeadGeo = new THREE.SphereGeometry(0.62, 8, 6);
     const aimBeads = [];
     for (let i = 0; i < AIM_BEAD_COUNT; i++) {
       const f = i / (AIM_BEAD_COUNT - 1);
       const mat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color().lerpColors(new THREE.Color("#fff0a8"), new THREE.Color("#ff6e30"), f),
+        color: new THREE.Color().lerpColors(new THREE.Color("#fff4a3"), new THREE.Color("#ff6e30"), f),
         transparent: true,
-        opacity: Math.max(0.08, (1.0 - f * 0.92)),
+        opacity: 0.92,
         depthTest: false,
       });
       const bead = new THREE.Mesh(aimBeadGeo, mat);
@@ -2968,6 +3415,21 @@
       aimGroup.add(bead);
       aimBeads.push(bead);
     }
+
+    // Landing target bullseye ring & center dot where the cannonball will strike
+    const aimTargetRingGeo = new THREE.RingGeometry(3.5, 4.7, 36);
+    aimTargetRingGeo.rotateX(-Math.PI / 2);
+    const aimTargetRingMat = new THREE.MeshBasicMaterial({ color: "#ffe066", transparent: true, opacity: 0.92, depthTest: false, side: THREE.DoubleSide });
+    const aimTargetRing = new THREE.Mesh(aimTargetRingGeo, aimTargetRingMat);
+    aimTargetRing.renderOrder = 9;
+    aimGroup.add(aimTargetRing);
+
+    const aimTargetDotGeo = new THREE.CircleGeometry(1.15, 20);
+    aimTargetDotGeo.rotateX(-Math.PI / 2);
+    const aimTargetDotMat = new THREE.MeshBasicMaterial({ color: "#fff5b8", transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide });
+    const aimTargetDot = new THREE.Mesh(aimTargetDotGeo, aimTargetDotMat);
+    aimTargetDot.renderOrder = 9;
+    aimGroup.add(aimTargetDot);
 
     // Small directional chevron near ship bow showing aim heading
     const aimArrowShape = new THREE.Shape();
@@ -2978,7 +3440,7 @@
     aimArrowShape.closePath();
     const aimArrowGeo = new THREE.ShapeGeometry(aimArrowShape);
     aimArrowGeo.rotateX(-Math.PI / 2);
-    const aimArrowMat = new THREE.MeshBasicMaterial({ color: "#ffbd59", transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide });
+    const aimArrowMat = new THREE.MeshBasicMaterial({ color: "#ffbd59", transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
     const aimArrow = new THREE.Mesh(aimArrowGeo, aimArrowMat);
     aimArrow.renderOrder = 9;
     aimGroup.add(aimArrow);
@@ -2988,14 +3450,14 @@
       new THREE.Vector3(0, 0.5, 0),
       new THREE.Vector3(0, 0.5, -1),
     ]);
-    const pullLineMat = new THREE.LineBasicMaterial({ color: "#ffd269", transparent: true, opacity: 0.78, depthTest: false });
+    const pullLineMat = new THREE.LineBasicMaterial({ color: "#ffd269", transparent: true, opacity: 0.82, depthTest: false });
     const pullLine = new THREE.Line(pullLineGeo, pullLineMat);
     pullLine.renderOrder = 8;
     aimGroup.add(pullLine);
 
-    const pullHandleGeo = new THREE.RingGeometry(0.95, 1.55, 24);
+    const pullHandleGeo = new THREE.RingGeometry(1.05, 1.75, 24);
     pullHandleGeo.rotateX(-Math.PI / 2);
-    const pullHandleMat = new THREE.MeshBasicMaterial({ color: "#ff9b42", transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide });
+    const pullHandleMat = new THREE.MeshBasicMaterial({ color: "#ff9b42", transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
     const pullHandle = new THREE.Mesh(pullHandleGeo, pullHandleMat);
     pullHandle.renderOrder = 9;
     aimGroup.add(pullHandle);
@@ -3051,7 +3513,7 @@
       actionBusy = false;
       enemyQueue = [];
       enemyTurnTimer = 0;
-      aimGroup.visible = false;
+      aimGroup.visible = false; powerMeter.classList.add("hidden-ui");
       selectRing.visible = false;
       moveRangeRing.visible = false;
       battleBanner.classList.add("hidden-ui");
@@ -3065,6 +3527,20 @@
       return enemies.filter((e) => e.alive);
     }
 
+    function updateBattleTip() {
+      if (gamePhase === "enemy_turn") {
+        battleTip.textContent = "Watch out! Enemy ships are moving...";
+      } else if (gamePhase === "gameover") {
+        battleTip.textContent = "";
+      } else if (battleTool === "shoot") {
+        battleTip.textContent = "Pull back behind your ship to charge cannon, then let go!";
+      } else if (battleTool === "orbit") {
+        battleTip.textContent = "Drag anywhere to spin & tilt the camera!";
+      } else {
+        battleTip.textContent = "Tap inside the blue circle to sail — or pull back from a ship to fire!";
+      }
+    }
+
     function updateBattleHud() {
       const allies = alivePlayerShips().length;
       const foes = aliveEnemyShips().length;
@@ -3072,13 +3548,13 @@
       enemyCountEl.textContent = String(foes);
 
       if (gamePhase === "player_turn") {
-        turnPill.textContent = "Your Turn";
+        turnPill.textContent = "Your Turn!";
         turnPill.classList.remove("enemy");
       } else if (gamePhase === "enemy_turn") {
-        turnPill.textContent = "Enemy Turn";
+        turnPill.textContent = "Enemy Turn!";
         turnPill.classList.add("enemy");
       } else if (gamePhase === "gameover") {
-        turnPill.textContent = foes === 0 ? "Victory" : "Defeat";
+        turnPill.textContent = foes === 0 ? "You Win!" : "Oh No!";
         turnPill.classList.toggle("enemy", foes > 0);
       }
 
@@ -3086,6 +3562,7 @@
       pip1.classList.toggle("used", showPips < 1);
       pip2.classList.toggle("used", showPips < 2);
       btnEndTurn.disabled = gamePhase !== "player_turn" || actionBusy;
+      updateBattleTip();
     }
 
     function setBattleTool(next) {
@@ -3093,6 +3570,7 @@
       btnBattleMove.classList.toggle("active", next === "move");
       btnBattleShoot.classList.toggle("active", next === "shoot");
       btnBattleOrbit.classList.toggle("active", next === "orbit");
+      updateBattleTip();
     }
 
     function selectShip(ship) {
@@ -3438,9 +3916,12 @@
 
       // Hide island setup UI, show battle HUD & controls
       setupToolbar.classList.add("hidden-ui");
+      setupQuest.classList.add("hidden-ui");
       hintEl.classList.add("hidden");
       battleHud.classList.remove("hidden-ui");
       battleToolbar.classList.remove("hidden-ui");
+      battleHelperWrap.classList.remove("hidden-ui");
+      powerMeter.classList.add("hidden-ui");
       battleBanner.classList.add("hidden-ui");
       brushRing.visible = false;
       for (const r of zoneRings) r.visible = false;
@@ -3448,7 +3929,7 @@
       spawnEnemyFleet();
       selectShip(alivePlayerShips()[0] || null);
       updateBattleHud();
-      showToast(`${enemies.length} enemy warships spotted! Tap water to move or pull back from ship to shoot`);
+      showToast(`${enemies.length} red enemy ships spotted! Get ready!`);
     }
 
     function rematchBattle() {
@@ -3461,11 +3942,14 @@
       if (initialPlayerShips.length > 0) restorePlayerFleetFromSnapshot();
       gamePhase = "setup";
       setupToolbar.classList.remove("hidden-ui");
+      setupQuest.classList.remove("hidden-ui");
       battleHud.classList.add("hidden-ui");
       battleToolbar.classList.add("hidden-ui");
+      battleHelperWrap.classList.add("hidden-ui");
+      powerMeter.classList.add("hidden-ui");
       battleBanner.classList.add("hidden-ui");
       updatePlayButton();
-      showToast("Returned to island builder");
+      showToast("Back to island building!");
     }
 
     function checkBattleEnd() {
@@ -3476,8 +3960,9 @@
         gamePhase = "gameover";
         actionBusy = false;
         selectShip(null);
-        bannerTitle.textContent = "Victory!";
-        bannerText.textContent = "All enemy warships have been sunk. Your island reigns supreme!";
+        bannerIcon.innerHTML = `<svg viewBox="0 0 36 36" aria-hidden="true"><path d="M6 25 L4 11 L12 17 L18 7 L24 17 L32 11 L30 25 Z" fill="#fff8cc" stroke="#8f5106" stroke-width="2.2" stroke-linejoin="round"/><rect x="6" y="25" width="24" height="4.5" rx="2" fill="#ffe270" stroke="#8f5106" stroke-width="2"/></svg>`;
+        bannerTitle.textContent = "Hooray! You Win!";
+        bannerText.textContent = "You sunk all the enemy ships! Your pirate island is safe!";
         battleBanner.classList.remove("hidden-ui");
         updateBattleHud();
         return true;
@@ -3486,8 +3971,9 @@
         gamePhase = "gameover";
         actionBusy = false;
         selectShip(null);
-        bannerTitle.textContent = "Fleet Lost!";
-        bannerText.textContent = "Your pirate ships were sunk. Rally the fleet for a rematch!";
+        bannerIcon.innerHTML = `<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="12" fill="none" stroke="#ff5c4d" stroke-width="6"/><circle cx="18" cy="18" r="12" fill="none" stroke="#ffffff" stroke-width="6" stroke-dasharray="9.4 9.4"/></svg>`;
+        bannerTitle.textContent = "Oh No! Try Again!";
+        bannerText.textContent = "Your ships went underwater — want another battle?";
         battleBanner.classList.remove("hidden-ui");
         updateBattleHud();
         return true;
@@ -3514,7 +4000,7 @@
       gamePhase = "enemy_turn";
       actionsLeft = 0;
       actionBusy = false;
-      aimGroup.visible = false;
+      aimGroup.visible = false; powerMeter.classList.add("hidden-ui");
       updateBattleHud();
 
       const aliveFoes = aliveEnemyShips();
@@ -3684,26 +4170,80 @@
       const startX = ship.x + dirX * 2.2;
       const startY = 2.1;
       const startZ = ship.z + dirZ * 2.2;
+      const endX = ship.x + dirX * shotDist;
+      const endZ = ship.z + dirZ * shotDist;
       const peakY = 4.8 + shotDist * 0.175;
 
-      // Only show the forward aiming indicator up to AIM_INDICATOR_LEN (26 units) — past that is aiming guesswork!
-      const visLen = Math.min(shotDist * 0.65, AIM_INDICATOR_LEN);
-      const minD = 4.2;
+      // Trace the exact projectile path so the full arc stops accurately at enemy ships, island ridges, or water
+      let hitU = 1.0;
+      let lockedEnemy = false;
+      let impactX = endX;
+      let impactY = 0.35;
+      let impactZ = endZ;
 
+      const STEPS = 64;
+      for (let s = 1; s <= STEPS; s++) {
+        const u = s / STEPS;
+        const px = startX + (endX - startX) * u;
+        const pz = startZ + (endZ - startZ) * u;
+        const py = startY * (1 - u) + 4.0 * peakY * u * (1 - u);
+
+        if (u > 0.12 && py < 7.2) {
+          let hitShip = null;
+          for (const target of [...enemies, ...ships]) {
+            if (!target.alive || target === ship) continue;
+            if (Math.hypot(target.x - px, target.z - pz) <= SHIP_HIT_RADIUS) {
+              hitShip = target;
+              break;
+            }
+          }
+          if (hitShip) {
+            hitU = u;
+            lockedEnemy = hitShip.isEnemy;
+            impactX = hitShip.x;
+            impactY = 0.55;
+            impactZ = hitShip.z;
+            break;
+          }
+        }
+
+        const th = sampleHeight(px, pz);
+        if (u > 0.08 && py <= th + 0.35 && th > 0.1) {
+          hitU = u;
+          impactX = px;
+          impactY = th + 0.45;
+          impactZ = pz;
+          break;
+        }
+      }
+
+      // Distribute all 20 beads evenly along the full arc from ship to landing target
       for (let i = 0; i < AIM_BEAD_COUNT; i++) {
         const f = i / (AIM_BEAD_COUNT - 1);
-        const d = minD + f * Math.max(2.0, visLen - minD);
-        const u = Math.min(1, d / Math.max(1, shotDist));
-        const px = startX + dirX * (d - 2.2);
-        const pz = startZ + dirZ * (d - 2.2);
+        const u = 0.03 + f * Math.max(0.02, hitU - 0.03);
+        const px = startX + (endX - startX) * u;
+        const pz = startZ + (endZ - startZ) * u;
         const py = startY * (1 - u) + 4.0 * peakY * u * (1 - u);
         const bead = aimBeads[i];
         bead.position.set(px, py, pz);
-        bead.scale.setScalar(1.05 - f * 0.55);
+        bead.scale.setScalar(0.85 + Math.sin(f * Math.PI) * 0.38);
       }
 
-      const arrowD = Math.min(visLen * 0.62, 14.0);
-      aimArrow.position.set(ship.x + dirX * arrowD, 0.45, ship.z + dirZ * arrowD);
+      // Position landing bullseye ring & center dot right where the cannonball will land
+      aimTargetRing.position.set(impactX, impactY, impactZ);
+      aimTargetDot.position.set(impactX, impactY + 0.05, impactZ);
+      if (lockedEnemy) {
+        aimTargetRingMat.color.set("#ff4533");
+        aimTargetDotMat.color.set("#ffe666");
+        aimTargetRing.scale.setScalar(1.22);
+      } else {
+        aimTargetRingMat.color.set("#ffe066");
+        aimTargetDotMat.color.set("#fff7c2");
+        aimTargetRing.scale.setScalar(1.0);
+      }
+
+      const arrowD = Math.min(shotDist * 0.25, 13.0);
+      aimArrow.position.set(ship.x + dirX * arrowD, 0.48, ship.z + dirZ * arrowD);
       aimArrow.rotation.y = Math.atan2(dirX, dirZ);
 
       // Update rear slingshot pull-back charge tether behind the ship
@@ -3719,6 +4259,10 @@
       const chargeCol = new THREE.Color().lerpColors(new THREE.Color("#ffe07d"), new THREE.Color("#ff4d2e"), power);
       pullLineMat.color.copy(chargeCol);
       pullHandleMat.color.copy(chargeCol);
+
+      // Show live kid-friendly cannon power bar
+      powerMeter.classList.remove("hidden-ui");
+      powerFill.style.width = `${Math.max(6, Math.round(power * 100))}%`;
     }
 
     function pickPlayerShip(clientX, clientY) {
@@ -3810,7 +4354,7 @@
         input.orbiting = false;
         input.panning = false;
         aimDrag = null;
-        aimGroup.visible = false;
+        aimGroup.visible = false; powerMeter.classList.add("hidden-ui");
         touchPinchPrev = getTouchPinch(e.touches);
       }
     }, { passive: false });
@@ -3920,7 +4464,7 @@
               updateAimIndicator(aimDrag.ship, aimDrag.dirX, aimDrag.dirZ, aimDrag.shotDist, dragDist, power);
             } else {
               aimDrag.active = false;
-              aimGroup.visible = false;
+              aimGroup.visible = false; powerMeter.classList.add("hidden-ui");
             }
           }
         }
@@ -3945,7 +4489,7 @@
       if (aimDrag) {
         const drag = aimDrag;
         aimDrag = null;
-        aimGroup.visible = false;
+        aimGroup.visible = false; powerMeter.classList.add("hidden-ui");
 
         if (drag.active && drag.dragDist >= 5.5 && gamePhase === "player_turn" && !actionBusy && actionsLeft > 0) {
           actionBusy = true;
@@ -3989,7 +4533,7 @@
     window.addEventListener("pointerup", handlePointerRelease);
     window.addEventListener("pointercancel", () => {
       aimDrag = null;
-      aimGroup.visible = false;
+      aimGroup.visible = false; powerMeter.classList.add("hidden-ui");
       input.painting = false;
       input.orbiting = false;
       input.panning = false;
