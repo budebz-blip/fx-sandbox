@@ -151,7 +151,7 @@
   <canvas id="gl"></canvas>
   <canvas id="overlay"></canvas>
 
-  <div id="hint" class="hint">Draw anywhere to raise terrain</div>
+  <div id="hint" class="hint">Draw to raise terrain · Pinch or scroll to zoom</div>
 
   <div class="toolbar" role="toolbar" aria-label="Terrain controls">
     <button id="btnRaise" class="btn active" type="button">Raise</button>
@@ -177,13 +177,10 @@
       const brushSizeInput = document.getElementById("brushSize");
       const btnReset = document.getElementById("btnReset");
 
-      // Elevation thresholds (0..1)
+      // Elevation settings (increased height cap: 0..1.5, no snow)
       const WATER_LEVEL = 0.28;
-      const SAND_MAX = 0.37;
-      const EARTH_MAX = 0.46;
-      const GRASS_MAX = 0.59;
-      const FOREST_MAX = 0.72;
-      const MOUNTAIN_MAX = 0.85;
+      const MAX_HEIGHT = 1.50;
+      const MIN_HEIGHT = 0.02;
 
       // Heightfield resolution (16-bit packed into RGBA R+G for silky-smooth contours)
       const GRID_W = 256;
@@ -196,21 +193,61 @@
       let vh = 1;
       let dpr = 1;
 
+      // Camera pan/zoom state (world UV in [0, 1])
+      const cam = {
+        zoom: 1.0,
+        minZoom: 1.0,
+        maxZoom: 4.5,
+        x: 0.0,
+        y: 0.0,
+      };
+
+      function clampCam() {
+        cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom));
+        const span = 1 / cam.zoom;
+        cam.x = Math.max(0, Math.min(1 - span, cam.x));
+        cam.y = Math.max(0, Math.min(1 - span, cam.y));
+      }
+
+      function screenToUv(px, py) {
+        return {
+          u: cam.x + (px / vw) / cam.zoom,
+          v: cam.y + (py / vh) / cam.zoom,
+        };
+      }
+
+      function uvToScreen(u, v) {
+        return {
+          x: (u - cam.x) * cam.zoom * vw,
+          y: (v - cam.y) * cam.zoom * vh,
+        };
+      }
+
+      function zoomAt(screenX, screenY, newZoom) {
+        const anchor = screenToUv(screenX, screenY);
+        cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, newZoom));
+        cam.x = anchor.u - (screenX / vw) / cam.zoom;
+        cam.y = anchor.v - (screenY / vh) / cam.zoom;
+        clampCam();
+      }
+
       // Tool state
       let mode = 1; // 1 = raise, -1 = lower
       let brushRadiusPx = Number(brushSizeInput.value);
       let hasPainted = false;
 
-      // Pointer state
+      // Multi-pointer tracking (1 pointer = paint, 2+ pointers = pinch zoom & pan)
+      const pointers = new Map();
       const pointer = {
-        active: false,
+        painting: false,
         hovering: false,
-        id: null,
+        hasMoved: false,
         x: 0,
         y: 0,
         lastX: 0,
         lastY: 0,
       };
+      let pinchPrev = null; // { dist, midX, midY }
 
       // --- WebGL setup ---
       const gl = glCanvas.getContext("webgl", {
@@ -243,12 +280,15 @@
         uniform sampler2D uEarth;
         uniform vec2 uGridSize;
         uniform vec2 uResolution;
+        uniform vec2 uCamOffset;
+        uniform float uZoom;
         uniform float uTime;
 
         const float WATER_LEVEL = 0.28;
+        const float MAX_HEIGHT = 1.50;
         const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
 
-        // Smooth C2 gradient-like hash noise (no grid clipping)
+        // Smooth C2 hash noise (no grid clipping)
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
@@ -258,7 +298,6 @@
         float valueNoise(vec2 p) {
           vec2 i = floor(p);
           vec2 f = fract(p);
-          // Quintic Hermite curve eliminates derivative kinks at cell borders
           f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
           float a = hash21(i);
           float b = hash21(i + vec2(1.0, 0.0));
@@ -279,9 +318,10 @@
           return v;
         }
 
-        // Unpack 16-bit height from R (high byte) and G (low byte)
+        // Unpack 16-bit height from R (high byte) and G (low byte) back to 0..MAX_HEIGHT
         float unpackH(vec2 rg) {
-          return rg.r * (65280.0 / 65535.0) + rg.g * (255.0 / 65535.0);
+          float norm = rg.r * (65280.0 / 65535.0) + rg.g * (255.0 / 65535.0);
+          return norm * MAX_HEIGHT;
         }
 
         // Smooth C1 bilinear height sample (zero 8-bit contour stairstepping)
@@ -330,8 +370,9 @@
         }
 
         void main() {
-          // Flip Y so canvas Y=0 at top matches heightfield row 0
-          vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+          // Map screen pixel into zoomed/panned world UV space
+          vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
+          vec2 uv = uCamOffset + screenUv / uZoom;
           float aspect = uResolution.x / max(uResolution.y, 1.0);
           vec2 aspectUv = vec2(uv.x * aspect, uv.y);
 
@@ -352,39 +393,44 @@
           float diff = clamp(dot(normal, lightDir), 0.0, 1.0);
           float slope = 1.0 - normal.z;
 
-          // Smooth isotropic FBM for organic biome boundaries (zero straight edges)
+          // Smooth isotropic FBM for organic biome boundaries
           float nLarge = fbm(aspectUv * 7.5);
           float nMed   = fbm(aspectUv * 18.0 + vec2(4.2, -3.1));
           float nFine  = valueNoise(ROT * aspectUv * 42.0 + vec2(11.3, 6.7));
-          float hMod   = h + (nLarge - 0.5) * 0.038 + (nMed - 0.5) * 0.018;
+          float hMod   = h + (nLarge - 0.5) * 0.045 + (nMed - 0.5) * 0.022;
 
-          // Terrain palette (beach sand -> earth -> grass -> forest -> mountain -> snow)
+          // Terrain palette (beach sand -> earth -> grass -> forest -> deeper forest, with rock on steep slopes; NO snow)
           vec3 colSeabed  = mix(vec3(0.20, 0.28, 0.29), vec3(0.74, 0.67, 0.49), smoothstep(0.04, WATER_LEVEL, hMod));
           colSeabed += earthDetail * 0.09;
 
           vec3 colWetSand = vec3(0.70, 0.60, 0.41);
           vec3 colSand    = vec3(0.91, 0.82, 0.59) + earthDetail * 0.11;
           vec3 colEarth   = mix(vec3(0.55, 0.42, 0.30), earthTex * 1.12, 0.52);
-          vec3 colGrass   = mix(vec3(0.33, 0.58, 0.25), vec3(0.49, 0.72, 0.31), nLarge * 0.65 + nFine * 0.35) + earthDetail * 0.05;
+          vec3 colGrass   = mix(vec3(0.34, 0.59, 0.25), vec3(0.50, 0.73, 0.32), nLarge * 0.65 + nFine * 0.35) + earthDetail * 0.05;
 
           float canopy = fbm(aspectUv * 26.0 + vec2(2.7, 8.9));
-          vec3 colForest  = mix(vec3(0.13, 0.31, 0.16), vec3(0.25, 0.47, 0.21), smoothstep(0.25, 0.82, canopy));
-          vec3 colRock    = mix(vec3(0.39, 0.37, 0.36), vec3(0.55, 0.51, 0.47), nMed) + earthDetail * 0.18;
-          vec3 colSnow    = mix(vec3(0.83, 0.89, 0.95), vec3(0.97, 0.99, 1.00), diff);
+          float deepCanopy = fbm(ROT * aspectUv * 36.0 + vec2(-5.4, 3.2));
+          vec3 colForest     = mix(vec3(0.16, 0.37, 0.18), vec3(0.29, 0.52, 0.22), smoothstep(0.22, 0.82, canopy));
+          vec3 colDeepForest = mix(vec3(0.07, 0.20, 0.12), vec3(0.15, 0.31, 0.16), smoothstep(0.20, 0.85, deepCanopy));
+          vec3 colRock       = mix(vec3(0.38, 0.36, 0.34), vec3(0.52, 0.48, 0.44), nMed) + earthDetail * 0.18;
 
-          // Wider, painterly organic biome transitions
+          // Wider, painterly organic biome transitions across the taller 0..1.5 height range
           vec3 terrain = colWetSand;
-          terrain = mix(terrain, colSand,   smoothstep(WATER_LEVEL - 0.005, WATER_LEVEL + 0.042, hMod));
-          terrain = mix(terrain, colEarth,  smoothstep(0.345, 0.405, hMod));
-          terrain = mix(terrain, colGrass,  smoothstep(0.435, 0.495, hMod));
-          terrain = mix(terrain, colForest, smoothstep(0.565, 0.630, hMod));
-          terrain = mix(terrain, colRock,   smoothstep(0.695, 0.762, hMod + slope * 0.09));
-          terrain = mix(terrain, colSnow,   smoothstep(0.825, 0.885, hMod - slope * 0.05));
+          terrain = mix(terrain, colSand,       smoothstep(WATER_LEVEL - 0.005, WATER_LEVEL + 0.045, hMod));
+          terrain = mix(terrain, colEarth,      smoothstep(0.355, 0.420, hMod));
+          terrain = mix(terrain, colGrass,      smoothstep(0.450, 0.525, hMod));
+          terrain = mix(terrain, colForest,     smoothstep(0.600, 0.700, hMod));
+          terrain = mix(terrain, colDeepForest, smoothstep(0.840, 1.050, hMod));
 
-          // Sunlit shading + gentle forest canopy relief
-          float light = 0.72 + 0.44 * diff;
-          float forestMask = smoothstep(0.57, 0.64, hMod) * (1.0 - smoothstep(0.70, 0.77, hMod));
-          light *= 1.0 - forestMask * (0.12 - canopy * 0.18);
+          // Exposed rocky cliff texture only on genuinely steep slopes high inland
+          float cliffMask = smoothstep(0.24, 0.46, slope) * smoothstep(0.58, 0.78, hMod);
+          terrain = mix(terrain, colRock, cliffMask * 0.78);
+
+          // Sunlit shading + rich layered canopy relief in forest & deeper forest
+          float light = 0.72 + 0.46 * diff;
+          float forestMask = smoothstep(0.60, 0.72, hMod);
+          float canopyVar = mix(canopy, deepCanopy, smoothstep(0.84, 1.08, hMod));
+          light *= 1.0 - forestMask * (0.14 - canopyVar * 0.22);
           terrain *= light;
 
           if (h < WATER_LEVEL) {
@@ -412,7 +458,7 @@
             float alpha = 1.0 - exp(-depth * 10.5);
             vec3 col = mix(seabed, waterTint, clamp(alpha * 0.86 + 0.08, 0.0, 0.92));
 
-            // Smooth analytical wave normal for subtle sunlit water glints (zero boxy cutouts)
+            // Smooth analytical wave normal for subtle sunlit water glints
             float e = 0.008;
             float wC = waterSurface(aspectUv * 3.0, uTime);
             float wX = waterSurface((aspectUv + vec2(e, 0.0)) * 3.0, uTime);
@@ -474,6 +520,8 @@
       const uEarthLoc = gl.getUniformLocation(program, "uEarth");
       const uGridSizeLoc = gl.getUniformLocation(program, "uGridSize");
       const uResolutionLoc = gl.getUniformLocation(program, "uResolution");
+      const uCamOffsetLoc = gl.getUniformLocation(program, "uCamOffset");
+      const uZoomLoc = gl.getUniformLocation(program, "uZoom");
       const uTimeLoc = gl.getUniformLocation(program, "uTime");
 
       gl.uniform2f(uGridSizeLoc, GRID_W, GRID_H);
@@ -519,14 +567,19 @@
       };
       earthImg.src = "./assets/ground_earth.jpg";
 
-      // --- Heightfield initialization (whole world is ocean with gentle seabed relief) ---
+      // --- Heightfield packing (0..MAX_HEIGHT -> 16-bit R+G) ---
+      function packHeightAt(idx, h) {
+        const norm = Math.max(0, Math.min(1, h / MAX_HEIGHT));
+        const q = Math.round(norm * 65535);
+        texData[idx * 4] = (q >> 8) & 255;
+        texData[idx * 4 + 1] = q & 255;
+        texData[idx * 4 + 2] = 0;
+        texData[idx * 4 + 3] = 255;
+      }
+
       function packAllHeights() {
         for (let i = 0; i < heightData.length; i++) {
-          const v = Math.max(0, Math.min(65535, Math.round(heightData[i] * 65535)));
-          texData[i * 4] = (v >> 8) & 255;
-          texData[i * 4 + 1] = v & 255;
-          texData[i * 4 + 2] = 0;
-          texData[i * 4 + 3] = 255;
+          packHeightAt(i, heightData[i]);
         }
         heightDirty = true;
       }
@@ -536,7 +589,6 @@
           const ny = y / GRID_H;
           for (let x = 0; x < GRID_W; x++) {
             const nx = x / GRID_W;
-            // Subtle rolling underwater sandbars so caustics have depth variation immediately
             const bed =
               0.105 +
               0.032 * Math.sin(nx * Math.PI * 3.0 + 0.5) * Math.cos(ny * Math.PI * 2.5 - 0.3) +
@@ -545,38 +597,43 @@
           }
         }
         packAllHeights();
-        palms.clear();
-        rebuildPalmSlots();
+        trees.clear();
+        cam.zoom = 1.0;
+        cam.x = 0.0;
+        cam.y = 0.0;
+        rebuildTreeSlots();
       }
 
-      // --- Palm tree spawning (automatic when sandy shoreline space allows) ---
-      const PALM_CELL_X = 24;
-      const PALM_CELL_Y = 24;
-      const PALM_MIN_DIST_UV = 0.056; // minimum spacing in normalized UV space
-      const palms = new Map();        // key "cx,cy" -> palm object
-      let palmSlots = [];
+      // --- Automatic tree spawning (coastal palms + denser inland broadleaf & deep forest pines) ---
+      const TREE_CELL_X = 38;
+      const TREE_CELL_Y = 38;
+      const MIN_DIST_PALM = 0.044;
+      const MIN_DIST_INLAND = 0.028;
+      const trees = new Map();
+      let treeSlots = [];
 
       function hash2(x, y) {
         const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
         return s - Math.floor(s);
       }
 
-      function rebuildPalmSlots() {
-        palmSlots = [];
-        for (let cy = 0; cy < PALM_CELL_Y; cy++) {
-          for (let cx = 0; cx < PALM_CELL_X; cx++) {
-            const jx = (hash2(cx, cy) - 0.5) * 0.65;
-            const jy = (hash2(cx + 17, cy + 31) - 0.5) * 0.65;
-            const u = Math.max(0.03, Math.min(0.97, (cx + 0.5 + jx) / PALM_CELL_X));
-            const v = Math.max(0.03, Math.min(0.97, (cy + 0.5 + jy) / PALM_CELL_Y));
-            palmSlots.push({
+      function rebuildTreeSlots() {
+        treeSlots = [];
+        for (let cy = 0; cy < TREE_CELL_Y; cy++) {
+          for (let cx = 0; cx < TREE_CELL_X; cx++) {
+            const jx = (hash2(cx, cy) - 0.5) * 0.72;
+            const jy = (hash2(cx + 17, cy + 31) - 0.5) * 0.72;
+            const u = Math.max(0.02, Math.min(0.98, (cx + 0.5 + jx) / TREE_CELL_X));
+            const v = Math.max(0.02, Math.min(0.98, (cy + 0.5 + jy) / TREE_CELL_Y));
+            treeSlots.push({
               key: `${cx},${cy}`,
               u,
               v,
               seed: hash2(cx * 3 + 7, cy * 5 + 13),
               angle: hash2(cx + 91, cy + 43) * Math.PI * 2,
               fronds: 6 + Math.floor(hash2(cx + 5, cy + 19) * 2),
-              scaleBase: 0.85 + hash2(cx + 29, cy + 11) * 0.36,
+              scaleBase: 0.80 + hash2(cx + 29, cy + 11) * 0.44,
+              inlandChance: hash2(cx + 61, cy + 73),
             });
           }
         }
@@ -598,46 +655,71 @@
         return (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
       }
 
-      function hasSpaceForPalm(u, v, selfKey) {
-        // Ensure palm isn't hanging off the very edge of water or steep rock
-        const r = 0.015;
+      function classifyTree(slot) {
+        const u = slot.u;
+        const v = slot.v;
         const hC = sampleHeightCPU(u, v);
-        if (hC < 0.305 || hC > 0.435) return false;
-        const hN = sampleHeightCPU(u, v - r);
-        const hS = sampleHeightCPU(u, v + r);
-        const hW = sampleHeightCPU(u - r, v);
-        const hE = sampleHeightCPU(u + r, v);
-        if (Math.min(hN, hS, hW, hE) < WATER_LEVEL + 0.008) return false;
+        if (hC < 0.305) return null;
 
-        // Check minimum distance to existing alive palms
-        const minSq = PALM_MIN_DIST_UV * PALM_MIN_DIST_UV;
-        for (const [k, p] of palms) {
-          if (k === selfKey || !p.alive) continue;
-          const du = (p.u - u) * (vw / Math.max(vh, 1));
-          const dv = p.v - v;
+        // Avoid placing right at the water edge
+        const r = 0.012;
+        const minNeighbor = Math.min(
+          sampleHeightCPU(u, v - r),
+          sampleHeightCPU(u, v + r),
+          sampleHeightCPU(u - r, v),
+          sampleHeightCPU(u + r, v)
+        );
+        if (minNeighbor < WATER_LEVEL + 0.008) return null;
+
+        if (hC < 0.425) {
+          // Sandy beach & coastal earth: palm trees (spaced slightly wider)
+          return slot.inlandChance < 0.68 ? "palm" : null;
+        }
+        if (hC < 0.56) {
+          // Grassy meadows: scattered broadleaf trees
+          return slot.inlandChance < 0.55 ? "leaf" : null;
+        }
+        if (hC < 0.85) {
+          // Forest: dense mix of broadleaf & pine
+          return slot.inlandChance < 0.88 ? (slot.seed > 0.42 ? "leaf" : "pine") : null;
+        }
+        // Deeper forest heights: lush packed dark pines & deep canopies
+        return slot.inlandChance < 0.96 ? "deepPine" : null;
+      }
+
+      function hasSpaceForTree(slot, kind) {
+        const minDist = kind === "palm" ? MIN_DIST_PALM : MIN_DIST_INLAND;
+        const minSq = minDist * minDist;
+        const aspect = vw / Math.max(vh, 1);
+        for (const [k, t] of trees) {
+          if (k === slot.key || !t.alive) continue;
+          const du = (t.u - slot.u) * aspect;
+          const dv = t.v - slot.v;
           if (du * du + dv * dv < minSq) return false;
         }
         return true;
       }
 
-      function updatePalmsNearBrush(uCenter, vCenter, rxUv, ryUv) {
-        const marginU = rxUv + 0.04;
-        const marginV = ryUv + 0.04;
-        for (let i = 0; i < palmSlots.length; i++) {
-          const s = palmSlots[i];
+      function updateTreesNearBrush(uCenter, vCenter, rxUv, ryUv) {
+        const marginU = rxUv + 0.035;
+        const marginV = ryUv + 0.035;
+        for (let i = 0; i < treeSlots.length; i++) {
+          const s = treeSlots[i];
           if (Math.abs(s.u - uCenter) > marginU || Math.abs(s.v - vCenter) > marginV) {
             continue;
           }
-          const existing = palms.get(s.key);
-          const valid = hasSpaceForPalm(s.u, s.v, s.key);
-          if (valid) {
+          const existing = trees.get(s.key);
+          const kind = classifyTree(s);
+          if (kind && hasSpaceForTree(s, kind)) {
             if (!existing) {
-              palms.set(s.key, {
+              trees.set(s.key, {
                 ...s,
+                kind,
                 scale: 0.01,
                 alive: true,
               });
             } else {
+              existing.kind = kind;
               existing.alive = true;
             }
           } else if (existing) {
@@ -646,92 +728,170 @@
         }
       }
 
-      function drawPalms(time, dt) {
+      function drawPalm(x, y, sc, baseR, p, time) {
+        const sway = Math.sin(time * 1.45 + p.seed * 6.28) * 0.09;
+        const crownX = x + Math.sin(p.angle) * 5.0 * sc + sway * 12 * sc;
+        const crownY = y - 5.5 * sc + Math.cos(p.angle) * 2.6 * sc;
+        const frondLen = baseR * sc;
+
+        octx.fillStyle = "rgba(25, 22, 12, 0.24)";
+        octx.beginPath();
+        octx.ellipse(x + 6 * sc, y + 5 * sc, frondLen * 0.90, frondLen * 0.65, 0.35, 0, Math.PI * 2);
+        octx.fill();
+
+        octx.strokeStyle = "#6e4c2e";
+        octx.lineWidth = Math.max(1.8, 3.4 * sc);
+        octx.lineCap = "round";
+        octx.beginPath();
+        octx.moveTo(x, y);
+        octx.quadraticCurveTo(x + 2 * sc, y - 3 * sc, crownX, crownY);
+        octx.stroke();
+
+        octx.save();
+        octx.translate(crownX, crownY);
+        for (let f = 0; f < p.fronds; f++) {
+          const a = p.angle + (f / p.fronds) * Math.PI * 2 + sway * (f % 2 === 0 ? 1 : -0.7);
+          octx.save();
+          octx.rotate(a);
+          octx.fillStyle = f % 2 === 0 ? "#2e7a34" : "#3f943c";
+          octx.beginPath();
+          octx.moveTo(0, 0);
+          octx.quadraticCurveTo(frondLen * 0.55, -frondLen * 0.28, frondLen, 0);
+          octx.quadraticCurveTo(frondLen * 0.55, frondLen * 0.28, 0, 0);
+          octx.fill();
+
+          octx.strokeStyle = "rgba(182, 232, 118, 0.45)";
+          octx.lineWidth = Math.max(0.7, 1.0 * sc);
+          octx.beginPath();
+          octx.moveTo(0, 0);
+          octx.lineTo(frondLen * 0.85, 0);
+          octx.stroke();
+          octx.restore();
+        }
+        octx.fillStyle = "#59381d";
+        octx.beginPath();
+        octx.arc(-1.2 * sc, -0.7 * sc, 1.7 * sc, 0, Math.PI * 2);
+        octx.arc(1.3 * sc, -0.4 * sc, 1.6 * sc, 0, Math.PI * 2);
+        octx.arc(0, 1.2 * sc, 1.6 * sc, 0, Math.PI * 2);
+        octx.fill();
+        octx.restore();
+      }
+
+      function drawLeafTree(x, y, sc, baseR, p, time) {
+        const sway = Math.sin(time * 1.15 + p.seed * 6.28) * 1.4 * sc;
+        const r = baseR * 0.86 * sc;
+
+        // Shadow
+        octx.fillStyle = "rgba(12, 22, 12, 0.26)";
+        octx.beginPath();
+        octx.ellipse(x + r * 0.34, y + r * 0.32, r * 0.95, r * 0.80, 0.3, 0, Math.PI * 2);
+        octx.fill();
+
+        const cx = x + sway;
+        const cy = y - r * 0.14;
+
+        // Base dark foliage cluster
+        octx.fillStyle = "#265928";
+        octx.beginPath();
+        octx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
+        octx.fill();
+
+        // Mid crown lobes
+        octx.fillStyle = "#357831";
+        for (let i = 0; i < 4; i++) {
+          const a = p.angle + (i / 4) * Math.PI * 2;
+          octx.beginPath();
+          octx.arc(cx + Math.cos(a) * r * 0.34, cy + Math.sin(a) * r * 0.30, r * 0.52, 0, Math.PI * 2);
+          octx.fill();
+        }
+
+        // Top-left sunlit highlight
+        octx.fillStyle = "rgba(116, 178, 72, 0.65)";
+        octx.beginPath();
+        octx.arc(cx - r * 0.22, cy - r * 0.22, r * 0.44, 0, Math.PI * 2);
+        octx.fill();
+      }
+
+      function drawPineTree(x, y, sc, baseR, p, time, isDeep) {
+        const sway = Math.sin(time * 1.0 + p.seed * 6.28) * 0.04;
+        const r = baseR * (isDeep ? 0.96 : 0.88) * sc;
+
+        octx.fillStyle = "rgba(8, 16, 12, 0.30)";
+        octx.beginPath();
+        octx.ellipse(x + r * 0.36, y + r * 0.34, r * 0.90, r * 0.78, 0.25, 0, Math.PI * 2);
+        octx.fill();
+
+        const layers = [
+          { scale: 1.00, color: isDeep ? "#0d2b1c" : "#153d24", points: 7 },
+          { scale: 0.72, color: isDeep ? "#153d26" : "#1f5430", points: 7 },
+          { scale: 0.42, color: isDeep ? "#215734" : "#2f703d", points: 6 },
+        ];
+
+        octx.save();
+        octx.translate(x, y - r * 0.10);
+        for (let l = 0; l < layers.length; l++) {
+          const ly = layers[l];
+          octx.save();
+          octx.rotate(p.angle + l * 0.45 + sway * (l + 1));
+          octx.fillStyle = ly.color;
+          octx.beginPath();
+          const outer = r * ly.scale;
+          const inner = outer * 0.56;
+          for (let i = 0; i < ly.points * 2; i++) {
+            const rad = i % 2 === 0 ? outer : inner;
+            const a = (i / (ly.points * 2)) * Math.PI * 2;
+            const px = Math.cos(a) * rad;
+            const py = Math.sin(a) * rad;
+            if (i === 0) octx.moveTo(px, py);
+            else octx.lineTo(px, py);
+          }
+          octx.closePath();
+          octx.fill();
+          octx.restore();
+        }
+        octx.restore();
+      }
+
+      function drawTrees(time, dt) {
         octx.clearRect(0, 0, vw, vh);
 
         const toDelete = [];
-        const baseRadius = Math.max(11, Math.min(20, Math.min(vw, vh) * 0.026));
+        const baseRadius = Math.max(9, Math.min(18, Math.min(vw, vh) * 0.021)) * cam.zoom;
 
-        for (const [k, p] of palms) {
-          // Smooth pop-in / shrink-out animation
-          if (p.alive) {
-            p.scale += (1 - p.scale) * Math.min(1, dt * 8.5);
+        for (const [k, t] of trees) {
+          if (t.alive) {
+            t.scale += (1 - t.scale) * Math.min(1, dt * 8.5);
           } else {
-            p.scale -= p.scale * Math.min(1, dt * 11.0);
-            if (p.scale < 0.03) {
+            t.scale -= t.scale * Math.min(1, dt * 11.0);
+            if (t.scale < 0.03) {
               toDelete.push(k);
               continue;
             }
           }
 
-          const x = p.u * vw;
-          const y = p.v * vh;
-          const sc = p.scale * p.scaleBase;
-          const sway = Math.sin(time * 1.45 + p.seed * 6.28) * 0.09;
-          const crownX = x + Math.sin(p.angle) * 5.5 * sc + sway * 14 * sc;
-          const crownY = y - 6 * sc + Math.cos(p.angle) * 3.0 * sc;
-          const frondLen = baseRadius * sc;
-
-          octx.save();
-
-          // Soft cast shadow on sand (matches lightDir top-left -> shadow bottom-right)
-          octx.fillStyle = "rgba(25, 22, 12, 0.24)";
-          octx.beginPath();
-          octx.ellipse(x + 6.5 * sc, y + 5.5 * sc, frondLen * 0.92, frondLen * 0.68, 0.35, 0, Math.PI * 2);
-          octx.fill();
-
-          // Slightly curved trunk
-          octx.strokeStyle = "#6e4c2e";
-          octx.lineWidth = Math.max(2, 3.6 * sc);
-          octx.lineCap = "round";
-          octx.beginPath();
-          octx.moveTo(x, y);
-          octx.quadraticCurveTo(x + 2 * sc, y - 3 * sc, crownX, crownY);
-          octx.stroke();
-
-          // Palm fronds
-          octx.translate(crownX, crownY);
-          for (let f = 0; f < p.fronds; f++) {
-            const a = p.angle + (f / p.fronds) * Math.PI * 2 + sway * (f % 2 === 0 ? 1 : -0.7);
-            octx.save();
-            octx.rotate(a);
-
-            // Outer frond leaf
-            octx.fillStyle = f % 2 === 0 ? "#2e7a34" : "#3f943c";
-            octx.beginPath();
-            octx.moveTo(0, 0);
-            octx.quadraticCurveTo(frondLen * 0.55, -frondLen * 0.28, frondLen, 0);
-            octx.quadraticCurveTo(frondLen * 0.55, frondLen * 0.28, 0, 0);
-            octx.fill();
-
-            // Subtle sunlit rib highlight
-            octx.strokeStyle = "rgba(182, 232, 118, 0.5)";
-            octx.lineWidth = Math.max(0.8, 1.1 * sc);
-            octx.beginPath();
-            octx.moveTo(0, 0);
-            octx.lineTo(frondLen * 0.85, 0);
-            octx.stroke();
-
-            octx.restore();
+          const pos = uvToScreen(t.u, t.v);
+          // Quick off-screen cull when zoomed in
+          const pad = baseRadius * 2.2;
+          if (pos.x < -pad || pos.x > vw + pad || pos.y < -pad || pos.y > vh + pad) {
+            continue;
           }
 
-          // Little coconuts cluster at crown center
-          octx.fillStyle = "#59381d";
-          octx.beginPath();
-          octx.arc(-1.4 * sc, -0.8 * sc, 1.9 * sc, 0, Math.PI * 2);
-          octx.arc(1.5 * sc, -0.5 * sc, 1.8 * sc, 0, Math.PI * 2);
-          octx.arc(0, 1.4 * sc, 1.8 * sc, 0, Math.PI * 2);
-          octx.fill();
-
-          octx.restore();
+          const sc = t.scale * t.scaleBase;
+          if (t.kind === "palm") {
+            drawPalm(pos.x, pos.y, sc, baseRadius * 1.10, t, time);
+          } else if (t.kind === "leaf") {
+            drawLeafTree(pos.x, pos.y, sc, baseRadius, t, time);
+          } else {
+            drawPineTree(pos.x, pos.y, sc, baseRadius, t, time, t.kind === "deepPine");
+          }
         }
 
         for (let i = 0; i < toDelete.length; i++) {
-          palms.delete(toDelete[i]);
+          trees.delete(toDelete[i]);
         }
 
-        // Brush cursor ring
-        if (pointer.active || pointer.hovering) {
+        // Brush cursor ring (only visible while actively painting or hovering with mouse)
+        if ((pointer.painting || (pointer.hovering && pointer.hasMoved)) && pointers.size < 2) {
           octx.save();
           octx.strokeStyle = mode > 0 ? "rgba(255, 240, 195, 0.78)" : "rgba(165, 228, 255, 0.78)";
           octx.fillStyle = mode > 0 ? "rgba(255, 220, 145, 0.12)" : "rgba(110, 200, 255, 0.12)";
@@ -744,20 +904,19 @@
         }
       }
 
-      // --- Terrain painting ---
-      function applyBrush(px, py, strength) {
-        const u = px / vw;
-        const v = py / vh;
-        const rxUv = brushRadiusPx / vw;
-        const ryUv = brushRadiusPx / vh;
+      // --- Terrain painting (respects current camera pan & zoom) ---
+      function applyBrush(screenX, screenY, strength) {
+        const uv = screenToUv(screenX, screenY);
+        const rxUv = (brushRadiusPx / vw) / cam.zoom;
+        const ryUv = (brushRadiusPx / vh) / cam.zoom;
 
-        const minX = Math.max(0, Math.floor((u - rxUv) * (GRID_W - 1)));
-        const maxX = Math.min(GRID_W - 1, Math.ceil((u + rxUv) * (GRID_W - 1)));
-        const minY = Math.max(0, Math.floor((v - ryUv) * (GRID_H - 1)));
-        const maxY = Math.min(GRID_H - 1, Math.ceil((v + ryUv) * (GRID_H - 1)));
+        const minX = Math.max(0, Math.floor((uv.u - rxUv) * (GRID_W - 1)));
+        const maxX = Math.min(GRID_W - 1, Math.ceil((uv.u + rxUv) * (GRID_W - 1)));
+        const minY = Math.max(0, Math.floor((uv.v - ryUv) * (GRID_H - 1)));
+        const maxY = Math.min(GRID_H - 1, Math.ceil((uv.v + ryUv) * (GRID_H - 1)));
 
-        const cx = u * (GRID_W - 1);
-        const cy = v * (GRID_H - 1);
+        const cx = uv.u * (GRID_W - 1);
+        const cy = uv.v * (GRID_H - 1);
         const rx = rxUv * (GRID_W - 1);
         const ry = ryUv * (GRID_H - 1);
         if (rx <= 0 || ry <= 0) return;
@@ -771,27 +930,23 @@
             const dx = (x - cx) / rx;
             const d2 = dx * dx + dy2;
             if (d2 >= 1) continue;
-            // Soft cubic/cosine falloff for smooth natural islands & hills
             const falloff = (1 - d2) * (1 - d2);
             const idx = row + x;
-            const next = Math.max(0.02, Math.min(0.99, heightData[idx] + strength * falloff));
+            const next = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, heightData[idx] + strength * falloff));
             heightData[idx] = next;
-
-            const q = Math.round(next * 65535);
-            texData[idx * 4] = (q >> 8) & 255;
-            texData[idx * 4 + 1] = q & 255;
+            packHeightAt(idx, next);
           }
         }
 
         heightDirty = true;
-        updatePalmsNearBrush(u, v, rxUv, ryUv);
+        updateTreesNearBrush(uv.u, uv.v, rxUv, ryUv);
       }
 
       function paintStroke(x0, y0, x1, y1, dt) {
         const dist = Math.hypot(x1 - x0, y1 - y0);
         const step = Math.max(6, brushRadiusPx * 0.25);
         const steps = Math.max(1, Math.ceil(dist / step));
-        const deltaPerSec = 0.52 * mode;
+        const deltaPerSec = 0.62 * mode;
         const amt = (deltaPerSec * dt) / Math.sqrt(steps);
         for (let i = 1; i <= steps; i++) {
           const t = i / steps;
@@ -818,40 +973,88 @@
       resize();
       resetWorld();
 
-      // --- Input handlers ---
+      // --- Input handlers (paint with 1 pointer, pinch-zoom + pan with 2 pointers, wheel zoom) ---
+      function getPinchState() {
+        const list = Array.from(pointers.values());
+        if (list.length < 2) return null;
+        const a = list[0];
+        const b = list[1];
+        return {
+          dist: Math.max(10, Math.hypot(b.x - a.x, b.y - a.y)),
+          midX: (a.x + b.x) * 0.5,
+          midY: (a.y + b.y) * 0.5,
+        };
+      }
+
       function onPointerDown(e) {
-        if (pointer.active) return;
-        pointer.active = true;
-        pointer.id = e.pointerId;
-        pointer.x = e.clientX;
-        pointer.y = e.clientY;
-        pointer.lastX = e.clientX;
-        pointer.lastY = e.clientY;
-        if (!hasPainted) {
-          hasPainted = true;
-          hintEl.classList.add("hidden");
-        }
-        applyBrush(e.clientX, e.clientY, 0.032 * mode);
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        pointer.hasMoved = true;
         try {
           glCanvas.setPointerCapture(e.pointerId);
         } catch (_) {}
+
+        if (pointers.size === 1) {
+          pointer.painting = true;
+          pointer.x = e.clientX;
+          pointer.y = e.clientY;
+          pointer.lastX = e.clientX;
+          pointer.lastY = e.clientY;
+          if (!hasPainted) {
+            hasPainted = true;
+            hintEl.classList.add("hidden");
+          }
+          applyBrush(e.clientX, e.clientY, 0.036 * mode);
+        } else if (pointers.size >= 2) {
+          // Transition smoothly into two-finger pinch zoom & pan
+          pointer.painting = false;
+          pinchPrev = getPinchState();
+        }
       }
 
       function onPointerMove(e) {
         pointer.hovering = e.pointerType === "mouse";
-        if (!pointer.active || e.pointerId !== pointer.id) {
-          pointer.x = e.clientX;
-          pointer.y = e.clientY;
+        pointer.hasMoved = true;
+
+        if (pointers.has(e.pointerId)) {
+          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (pointers.size >= 2) {
+          const cur = getPinchState();
+          if (cur && pinchPrev) {
+            // Keep world point under previous midpoint pinned under new midpoint while zooming
+            const anchor = screenToUv(pinchPrev.midX, pinchPrev.midY);
+            const scaleFactor = cur.dist / pinchPrev.dist;
+            cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom * scaleFactor));
+            cam.x = anchor.u - (cur.midX / vw) / cam.zoom;
+            cam.y = anchor.v - (cur.midY / vh) / cam.zoom;
+            clampCam();
+          }
+          pinchPrev = cur;
           return;
         }
+
         pointer.x = e.clientX;
         pointer.y = e.clientY;
       }
 
       function onPointerUp(e) {
-        if (e.pointerId !== pointer.id) return;
-        pointer.active = false;
-        pointer.id = null;
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) {
+          pinchPrev = null;
+        }
+        if (pointers.size === 0) {
+          pointer.painting = false;
+        } else if (pointers.size === 1) {
+          // Avoid accidental paint burst right after lifting one pinch finger
+          pointer.painting = false;
+        }
+      }
+
+      function onWheel(e) {
+        e.preventDefault();
+        const factor = Math.exp(-e.deltaY * 0.0014);
+        zoomAt(e.clientX, e.clientY, cam.zoom * factor);
       }
 
       glCanvas.addEventListener("pointerdown", onPointerDown);
@@ -861,6 +1064,7 @@
       glCanvas.addEventListener("pointerleave", () => {
         pointer.hovering = false;
       });
+      glCanvas.addEventListener("wheel", onWheel, { passive: false });
       glCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
       // Toolbar controls
@@ -893,7 +1097,7 @@
         lastTime = now;
         const elapsed = (now - startTime) / 1000;
 
-        if (pointer.active) {
+        if (pointer.painting && pointers.size === 1) {
           paintStroke(pointer.lastX, pointer.lastY, pointer.x, pointer.y, dt);
           pointer.lastX = pointer.x;
           pointer.lastY = pointer.y;
@@ -916,10 +1120,12 @@
           heightDirty = false;
         }
 
+        gl.uniform2f(uCamOffsetLoc, cam.x, cam.y);
+        gl.uniform1f(uZoomLoc, cam.zoom);
         gl.uniform1f(uTimeLoc, elapsed);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-        drawPalms(elapsed, dt);
+        drawTrees(elapsed, dt);
 
         requestAnimationFrame(frame);
       }
