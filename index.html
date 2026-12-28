@@ -318,9 +318,12 @@
       const MAX_HEIGHT = 1.50;
       const MIN_HEIGHT = 0.02;
 
+      // World covers the entire 3x zoomed-out view so 100% of visible ocean is paintable
+      const WORLD_SCALE = 3.0;
+
       // Heightfield resolution (16-bit packed into RGBA R+G for silky-smooth contours)
-      const GRID_W = 256;
-      const GRID_H = 256;
+      const GRID_W = 512;
+      const GRID_H = 512;
       const heightData = new Float32Array(GRID_W * GRID_H);
       const texData = new Uint8Array(GRID_W * GRID_H * 4);
       let heightDirty = true;
@@ -329,25 +332,20 @@
       let vh = 1;
       let dpr = 1;
 
-      // Camera pan/zoom state (world UV in [0, 1]; minZoom = 1/3 allows 3x zoom out)
+      // Camera pan/zoom state (world UV in [0, 1]; zoom=1.0 shows 100% of paintable world)
       const cam = {
-        zoom: 1.0,
-        minZoom: 1 / 3,
-        maxZoom: 4.5,
-        x: 0.0,
-        y: 0.0,
+        zoom: WORLD_SCALE,
+        minZoom: 1.0,
+        maxZoom: 10.0,
+        x: 0.5 - 0.5 / WORLD_SCALE,
+        y: 0.5 - 0.5 / WORLD_SCALE,
       };
 
       function clampCam() {
         cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom));
         const span = 1 / cam.zoom;
-        if (span >= 1) {
-          cam.x = (1 - span) * 0.5;
-          cam.y = (1 - span) * 0.5;
-        } else {
-          cam.x = Math.max(0, Math.min(1 - span, cam.x));
-          cam.y = Math.max(0, Math.min(1 - span, cam.y));
-        }
+        cam.x = Math.max(0, Math.min(1 - span, cam.x));
+        cam.y = Math.max(0, Math.min(1 - span, cam.y));
       }
 
       function screenToUv(px, py) {
@@ -542,11 +540,11 @@
         }
 
         void main() {
-          // Map screen pixel into zoomed/panned world UV space
+          // Map screen pixel into zoomed/panned world UV space (full [0,1] is paintable)
           vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
           vec2 uv = uCamOffset + screenUv / uZoom;
           float aspect = uResolution.x / max(uResolution.y, 1.0);
-          vec2 aspectUv = vec2(uv.x * aspect, uv.y);
+          vec2 aspectUv = vec2(uv.x * aspect, uv.y) * 3.0;
 
           float h = sampleHeight(uv);
 
@@ -556,7 +554,7 @@
           float hL = sampleHeight(uv - vec2(eps.x, 0.0));
           float hD = sampleHeight(uv + vec2(0.0, eps.y));
           float hU = sampleHeight(uv - vec2(0.0, eps.y));
-          vec3 normal = normalize(vec3((hL - hR) * 14.0, (hU - hD) * 14.0, 1.0));
+          vec3 normal = normalize(vec3((hL - hR) * 11.0, (hU - hD) * 11.0, 1.0));
           vec3 lightDir = normalize(vec3(-0.60, -0.58, 0.55));
           float diff = clamp(dot(normal, lightDir), 0.0, 1.0);
           float slope = 1.0 - normal.z;
@@ -779,8 +777,8 @@
             const nx = x / GRID_W;
             const bed =
               0.105 +
-              0.032 * Math.sin(nx * Math.PI * 3.0 + 0.5) * Math.cos(ny * Math.PI * 2.5 - 0.3) +
-              0.018 * Math.sin((nx + ny) * Math.PI * 5.0);
+              0.032 * Math.sin(nx * Math.PI * 3.0 * WORLD_SCALE + 0.5) * Math.cos(ny * Math.PI * 2.5 * WORLD_SCALE - 0.3) +
+              0.018 * Math.sin((nx + ny) * Math.PI * 5.0 * WORLD_SCALE);
             heightData[y * GRID_W + x] = bed;
           }
         }
@@ -789,16 +787,16 @@
         ports.length = 0;
         ships.length = 0;
         updateShipButton();
-        cam.zoom = 1.0;
-        cam.x = 0.0;
-        cam.y = 0.0;
+        cam.zoom = WORLD_SCALE;
+        cam.x = 0.5 - 0.5 / WORLD_SCALE;
+        cam.y = 0.5 - 0.5 / WORLD_SCALE;
         rebuildTreeSlots();
       }
 
       // --- Ports & Pirate Ships state ---
       const MAX_SHIPS = 3;
-      const MAX_SHIP_DIST_FROM_PORT = 0.14;
-      const MIN_SHIP_SEP = 0.032;
+      const MAX_SHIP_DIST_FROM_PORT = 0.14 / WORLD_SCALE;
+      const MIN_SHIP_SEP = 0.032 / WORLD_SCALE;
       const ports = []; // { u, v, waterAngle, scale }
       const ships = []; // { u, v, angle, seed, scale }
       let dragState = null; // { kind: "port"|"ship", pointerId, x, y, valid, waterAngle, angle, u, v, reason }
@@ -820,10 +818,10 @@
       }
 
       // --- Automatic tree spawning (coastal palms + denser inland broadleaf & deep forest pines) ---
-      const TREE_CELL_X = 38;
-      const TREE_CELL_Y = 38;
-      const MIN_DIST_PALM = 0.044;
-      const MIN_DIST_INLAND = 0.028;
+      const TREE_CELL_X = 72;
+      const TREE_CELL_Y = 72;
+      const MIN_DIST_PALM = 0.044 / WORLD_SCALE;
+      const MIN_DIST_INLAND = 0.028 / WORLD_SCALE;
       const trees = new Map();
       let treeSlots = [];
 
@@ -838,8 +836,8 @@
           for (let cx = 0; cx < TREE_CELL_X; cx++) {
             const jx = (hash2(cx, cy) - 0.5) * 0.72;
             const jy = (hash2(cx + 17, cy + 31) - 0.5) * 0.72;
-            const u = Math.max(0.02, Math.min(0.98, (cx + 0.5 + jx) / TREE_CELL_X));
-            const v = Math.max(0.02, Math.min(0.98, (cy + 0.5 + jy) / TREE_CELL_Y));
+            const u = Math.max(0.008, Math.min(0.992, (cx + 0.5 + jx) / TREE_CELL_X));
+            const v = Math.max(0.008, Math.min(0.992, (cy + 0.5 + jy) / TREE_CELL_Y));
             treeSlots.push({
               key: `${cx},${cy}`,
               u,
@@ -884,13 +882,13 @@
       function classifyTree(slot) {
         const u = slot.u;
         const v = slot.v;
-        if (isNearPort(u, v, 0.042)) return null;
+        if (isNearPort(u, v, 0.042 / WORLD_SCALE)) return null;
 
         const hC = sampleHeightCPU(u, v);
         if (hC < 0.305) return null;
 
         // Avoid placing right at the water edge
-        const r = 0.012;
+        const r = 0.012 / WORLD_SCALE;
         const minNeighbor = Math.min(
           sampleHeightCPU(u, v - r),
           sampleHeightCPU(u, v + r),
@@ -1084,7 +1082,7 @@
         octx.clearRect(0, 0, vw, vh);
 
         const toDelete = [];
-        const baseRadius = Math.max(9, Math.min(18, Math.min(vw, vh) * 0.021)) * cam.zoom;
+        const baseRadius = Math.max(9, Math.min(18, Math.min(vw, vh) * 0.021)) * (cam.zoom / WORLD_SCALE);
 
         for (const [k, t] of trees) {
           if (t.alive) {
@@ -1403,7 +1401,7 @@
 
       // --- Port & Pirate Ship validation + rendering + drag-and-drop ---
       function evaluatePortSpot(u, v) {
-        if (u < 0.03 || u > 0.97 || v < 0.03 || v > 0.97) {
+        if (u < 0.01 || u > 0.99 || v < 0.01 || v > 0.99) {
           return { valid: false, reason: "Drop on an island shoreline next to water", waterAngle: 0 };
         }
         const aspect = vw / Math.max(vh, 1);
@@ -1416,7 +1414,7 @@
         let waterVecY = 0;
         let waterWeight = 0;
 
-        const radii = [0.018, 0.032];
+        const radii = [0.018 / WORLD_SCALE, 0.032 / WORLD_SCALE];
         const steps = 16;
         for (let ri = 0; ri < radii.length; ri++) {
           const r = radii[ri];
@@ -1686,7 +1684,7 @@
       }
 
       function drawPortsAndShips(time, dt) {
-        const baseScale = Math.max(0.75, Math.min(1.4, Math.min(vw, vh) / 720)) * cam.zoom;
+        const baseScale = Math.max(0.75, Math.min(1.4, Math.min(vw, vh) / 720)) * (cam.zoom / WORLD_SCALE);
 
         // Show harbour zone rings when dragging a ship, or subtly while raising terrain
         const showShipZone = dragState && dragState.kind === "ship";
@@ -1831,7 +1829,7 @@
             waterAngle: d.waterAngle,
             scale: 0.1,
           });
-          clearTreesNear(d.u, d.v, 0.044);
+          clearTreesNear(d.u, d.v, 0.044 / WORLD_SCALE);
           showToast("Port built! Drag pirate ships nearby");
         } else if (d.kind === "ship" && ships.length < MAX_SHIPS) {
           ships.push({
