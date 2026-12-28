@@ -115,9 +115,189 @@
       background: rgba(220, 90, 75, 0.38);
     }
 
+    .btn.play {
+      background: linear-gradient(135deg, #2fb373, #1e8f5b);
+      color: #f4fff9;
+      border-color: rgba(185, 255, 220, 0.45);
+      box-shadow: 0 0 14px rgba(47, 179, 115, 0.35);
+      padding: 7px 15px;
+    }
+
+    .btn.play:hover:not(:disabled) {
+      background: linear-gradient(135deg, #38c982, #25a368);
+    }
+
+    .btn.play:disabled {
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(220, 235, 242, 0.55);
+      box-shadow: none;
+      border-color: transparent;
+    }
+
+    .btn.shoot.active {
+      background: #e87747;
+      color: #fff8f2;
+      border-color: rgba(255, 210, 180, 0.48);
+    }
+
+    .btn.move.active {
+      background: #58c0e6;
+      color: #08222e;
+      border-color: rgba(215, 246, 255, 0.45);
+    }
+
+    .btn.end-turn {
+      background: rgba(230, 195, 122, 0.22);
+      color: #ffe8b5;
+      border-color: rgba(230, 195, 122, 0.36);
+    }
+
+    .btn.end-turn:hover:not(:disabled) {
+      background: rgba(230, 195, 122, 0.35);
+    }
+
     .btn:disabled {
       opacity: 0.42;
       cursor: not-allowed;
+    }
+
+    .hidden-ui {
+      display: none !important;
+    }
+
+    .battle-hud {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top, 12px));
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: rgba(8, 24, 36, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      color: #eef6f9;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 11;
+      white-space: nowrap;
+    }
+
+    .turn-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: rgba(47, 179, 115, 0.28);
+      color: #9bf7c6;
+      border: 1px solid rgba(115, 235, 175, 0.38);
+    }
+
+    .turn-pill.enemy {
+      background: rgba(220, 72, 62, 0.30);
+      color: #ffb8b2;
+      border-color: rgba(255, 130, 120, 0.42);
+    }
+
+    .action-pips {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: rgba(238, 246, 249, 0.9);
+    }
+
+    .pip {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #f5c969;
+      box-shadow: 0 0 8px rgba(245, 201, 105, 0.7);
+      border: 1px solid rgba(255, 245, 210, 0.75);
+      transition: transform 0.2s, opacity 0.2s, background 0.2s;
+    }
+
+    .pip.used {
+      background: rgba(255, 255, 255, 0.16);
+      box-shadow: none;
+      border-color: rgba(255, 255, 255, 0.2);
+      transform: scale(0.82);
+    }
+
+    .fleet-stats {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 12px;
+      color: rgba(230, 244, 252, 0.88);
+    }
+
+    .fleet-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .dot-ally {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #f2cf7e;
+    }
+
+    .dot-enemy {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #e64b45;
+    }
+
+    .battle-banner {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 14, 22, 0.48);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 20;
+    }
+
+    .battle-card {
+      background: rgba(10, 28, 42, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 22px;
+      padding: 24px 30px;
+      text-align: center;
+      color: #f0f8fc;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+      max-width: 340px;
+    }
+
+    .battle-card h2 {
+      font-size: 24px;
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+
+    .battle-card p {
+      font-size: 13.5px;
+      color: rgba(222, 240, 250, 0.84);
+      margin-bottom: 18px;
+      line-height: 1.45;
+    }
+
+    .battle-card-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
     }
 
     .count-badge {
@@ -182,7 +362,7 @@
 
     .toast {
       position: fixed;
-      top: max(50px, env(safe-area-inset-top, 50px));
+      top: max(54px, env(safe-area-inset-top, 54px));
       left: 50%;
       transform: translateX(-50%);
       padding: 6px 14px;
@@ -214,6 +394,14 @@
         gap: 6px;
         padding: 7px 9px;
       }
+      .battle-hud {
+        flex-wrap: wrap;
+        justify-content: center;
+        max-width: calc(100vw - 16px);
+        border-radius: 16px;
+        gap: 8px;
+        padding: 6px 11px;
+      }
       .btn {
         font-size: 12px;
         padding: 6px 10px;
@@ -230,10 +418,25 @@
 <body>
   <canvas id="viewport"></canvas>
 
-  <div id="hint" class="hint">Draw to raise 3D islands · Orbit button or right-drag to tilt · Pinch/scroll to zoom</div>
+  <div id="hint" class="hint">Draw to raise 3D islands · Place a dock &amp; ships · Press Play to battle!</div>
   <div id="toast" class="toast"></div>
 
-  <div class="toolbar" role="toolbar" aria-label="3D terrain controls">
+  <!-- Top Battle HUD (visible only during Play mode) -->
+  <div id="battleHud" class="battle-hud hidden-ui" aria-live="polite">
+    <span id="turnPill" class="turn-pill">Your Turn</span>
+    <span class="action-pips" title="Actions remaining this turn">
+      <span>Actions</span>
+      <span id="pip1" class="pip"></span>
+      <span id="pip2" class="pip"></span>
+    </span>
+    <span class="fleet-stats">
+      <span class="fleet-tag"><span class="dot-ally"></span><span id="allyCount">0</span></span>
+      <span class="fleet-tag"><span class="dot-enemy"></span><span id="enemyCount">0</span></span>
+    </span>
+  </div>
+
+  <!-- Setup Mode Toolbar -->
+  <div id="setupToolbar" class="toolbar" role="toolbar" aria-label="3D terrain controls">
     <button id="btnRaise" class="btn active" type="button">Raise</button>
     <button id="btnLower" class="btn" type="button">Lower</button>
     <button id="btnOrbit" class="btn orbit" type="button" title="Orbit and tilt camera with one finger">Orbit</button>
@@ -275,7 +478,33 @@
     <button id="btnZoomOut" class="btn" type="button" aria-label="Zoom out" title="Zoom out">−</button>
     <button id="btnZoomIn" class="btn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
     <div class="sep"></div>
+    <button id="btnPlay" class="btn play" type="button" disabled title="Place a dock and at least one ship to battle">Play</button>
     <button id="btnReset" class="btn reset" type="button">Reset</button>
+  </div>
+
+  <!-- Play Mode Battle Toolbar (replaces setup toolbar during battle) -->
+  <div id="battleToolbar" class="toolbar hidden-ui" role="toolbar" aria-label="Naval battle controls">
+    <button id="btnBattleMove" class="btn move active" type="button" title="Tap water near selected ship to sail">Move</button>
+    <button id="btnBattleShoot" class="btn shoot" type="button" title="Drag from ship toward target and release to fire">Shoot</button>
+    <button id="btnEndTurn" class="btn end-turn" type="button" title="End your turn early">End Turn</button>
+    <div class="sep"></div>
+    <button id="btnBattleOrbit" class="btn orbit" type="button" title="Orbit camera">Orbit</button>
+    <button id="btnBattleZoomOut" class="btn" type="button" aria-label="Zoom out">−</button>
+    <button id="btnBattleZoomIn" class="btn" type="button" aria-label="Zoom in">+</button>
+    <div class="sep"></div>
+    <button id="btnBackSetup" class="btn reset" type="button" title="Return to island builder">Edit</button>
+  </div>
+
+  <!-- Victory / Defeat Overlay -->
+  <div id="battleBanner" class="battle-banner hidden-ui">
+    <div class="battle-card">
+      <h2 id="bannerTitle">Victory!</h2>
+      <p id="bannerText">All enemy warships have been sent to the bottom.</p>
+      <div class="battle-card-actions">
+        <button id="btnRematch" class="btn play" type="button">Play Again</button>
+        <button id="btnBannerEdit" class="btn" type="button">Edit Island</button>
+      </div>
+    </div>
   </div>
 
   <script type="module">
@@ -284,6 +513,20 @@
     const canvas = document.getElementById("viewport");
     const hintEl = document.getElementById("hint");
     const toastEl = document.getElementById("toast");
+    const setupToolbar = document.getElementById("setupToolbar");
+    const battleToolbar = document.getElementById("battleToolbar");
+    const battleHud = document.getElementById("battleHud");
+    const turnPill = document.getElementById("turnPill");
+    const pip1 = document.getElementById("pip1");
+    const pip2 = document.getElementById("pip2");
+    const allyCountEl = document.getElementById("allyCount");
+    const enemyCountEl = document.getElementById("enemyCount");
+    const battleBanner = document.getElementById("battleBanner");
+    const bannerTitle = document.getElementById("bannerTitle");
+    const bannerText = document.getElementById("bannerText");
+    const btnRematch = document.getElementById("btnRematch");
+    const btnBannerEdit = document.getElementById("btnBannerEdit");
+
     const btnRaise = document.getElementById("btnRaise");
     const btnLower = document.getElementById("btnLower");
     const btnOrbit = document.getElementById("btnOrbit");
@@ -293,7 +536,16 @@
     const shipCountEl = document.getElementById("shipCount");
     const btnZoomOut = document.getElementById("btnZoomOut");
     const btnZoomIn = document.getElementById("btnZoomIn");
+    const btnPlay = document.getElementById("btnPlay");
     const btnReset = document.getElementById("btnReset");
+
+    const btnBattleMove = document.getElementById("btnBattleMove");
+    const btnBattleShoot = document.getElementById("btnBattleShoot");
+    const btnEndTurn = document.getElementById("btnEndTurn");
+    const btnBattleOrbit = document.getElementById("btnBattleOrbit");
+    const btnBattleZoomOut = document.getElementById("btnBattleZoomOut");
+    const btnBattleZoomIn = document.getElementById("btnBattleZoomIn");
+    const btnBackSetup = document.getElementById("btnBackSetup");
 
     // --- World configuration (8x total area: 1584 x 1584) ---
     const WORLD_SIZE = 1584;
@@ -307,6 +559,15 @@
     const MAX_SHIPS = 3;
     const SHIP_ZONE_RADIUS = 66.0; // World units around a dock where ships can spawn (and ground can't be raised)
     const MIN_SHIP_SEP = 5.4;
+
+    // --- Turn-Based Naval Battle Configuration ---
+    const MOVE_RANGE = 56.0;
+    const AIM_INDICATOR_LEN = 26.0; // Visible indicator stops short — rest is aiming guesswork!
+    const MIN_SHOT_RANGE = 18.0;
+    const MAX_SHOT_RANGE = 210.0;
+    const SHIP_HIT_RADIUS = 5.4;
+    const ENEMY_SPAWN_MIN = 155.0;
+    const ENEMY_SPAWN_MAX = 225.0;
 
     // --- Renderer ---
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -1466,27 +1727,40 @@
       return tex;
     })();
 
-    function createPirateShipMesh() {
+    function createPirateShipMesh(isEnemy = false) {
       const g = new THREE.Group();
 
-      const hullMat = new THREE.MeshStandardMaterial({ color: "#3d2415", roughness: 0.86, flatShading: true });
-      const trimMat = new THREE.MeshStandardMaterial({ color: "#6b4123", roughness: 0.82, flatShading: true });
-      const goldMat = new THREE.MeshStandardMaterial({ color: "#d4a446", roughness: 0.42, metalness: 0.55 });
-      const deckMat = new THREE.MeshStandardMaterial({ color: "#8c5f38", roughness: 0.88, flatShading: true });
-      const mastMat = new THREE.MeshStandardMaterial({ color: "#2d1a0e", roughness: 0.90 });
+      const hullMat = new THREE.MeshStandardMaterial({ color: isEnemy ? "#20222b" : "#3d2415", roughness: 0.86, flatShading: true });
+      const trimMat = new THREE.MeshStandardMaterial({ color: isEnemy ? "#691c1e" : "#6b4123", roughness: 0.82, flatShading: true });
+      const goldMat = new THREE.MeshStandardMaterial({ color: isEnemy ? "#c95343" : "#d4a446", roughness: 0.42, metalness: 0.55 });
+      const deckMat = new THREE.MeshStandardMaterial({ color: isEnemy ? "#453a38" : "#8c5f38", roughness: 0.88, flatShading: true });
+      const mastMat = new THREE.MeshStandardMaterial({ color: isEnemy ? "#191518" : "#2d1a0e", roughness: 0.90 });
       const ironMat = new THREE.MeshStandardMaterial({ color: "#26282a", roughness: 0.55, metalness: 0.65 });
-      const sailMat = new THREE.MeshStandardMaterial({ color: "#f3eadb", roughness: 0.82, side: THREE.DoubleSide });
-      const sailShadeMat = new THREE.MeshStandardMaterial({ color: "#e6dac6", roughness: 0.84, side: THREE.DoubleSide });
-      const winMat = new THREE.MeshStandardMaterial({ color: "#ffd98a", emissive: "#e8a53a", emissiveIntensity: 0.85, roughness: 0.3 });
-      const flagMat = new THREE.MeshStandardMaterial({ map: jollyTex, roughness: 0.9, side: THREE.DoubleSide });
-      const pennantMat = new THREE.MeshStandardMaterial({ color: "#a82d2d", roughness: 0.85, side: THREE.DoubleSide });
+      const sailMat = new THREE.MeshStandardMaterial({ color: isEnemy ? "#9f2226" : "#f3eadb", roughness: 0.82, side: THREE.DoubleSide });
+      const sailShadeMat = new THREE.MeshStandardMaterial({ color: isEnemy ? "#7e181d" : "#e6dac6", roughness: 0.84, side: THREE.DoubleSide });
+      const winMat = new THREE.MeshStandardMaterial({
+        color: isEnemy ? "#ff7b66" : "#ffd98a",
+        emissive: isEnemy ? "#cc2a1f" : "#e8a53a",
+        emissiveIntensity: 0.9,
+        roughness: 0.3,
+      });
+      const flagMat = isEnemy
+        ? new THREE.MeshStandardMaterial({ color: "#bf1e22", roughness: 0.88, side: THREE.DoubleSide })
+        : new THREE.MeshStandardMaterial({ map: jollyTex, roughness: 0.9, side: THREE.DoubleSide });
+      const pennantMat = new THREE.MeshStandardMaterial({ color: isEnemy ? "#171416" : "#a82d2d", roughness: 0.85, side: THREE.DoubleSide });
       const ropeMat = new THREE.LineBasicMaterial({ color: "#3b2c1e", transparent: true, opacity: 0.72 });
 
       // Subtle translucent water wake halo around hull
       const wakeGeo = new THREE.RingGeometry(2.35, 2.95, 28);
       wakeGeo.rotateX(-Math.PI / 2);
       wakeGeo.scale(0.82, 1.0, 1.95);
-      const wakeMat = new THREE.MeshBasicMaterial({ color: "#d8f5ff", transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+      const wakeMat = new THREE.MeshBasicMaterial({
+        color: isEnemy ? "#ff8880" : "#d8f5ff",
+        transparent: true,
+        opacity: isEnemy ? 0.38 : 0.32,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
       const wake = new THREE.Mesh(wakeGeo, wakeMat);
       wake.position.set(0, 0.08, 0.15);
       g.add(wake);
@@ -2338,13 +2612,23 @@
       toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
     }
 
+    function updatePlayButton() {
+      const ready = ports.length >= 1 && ships.length >= 1;
+      btnPlay.disabled = !ready;
+      btnPlay.title = ready
+        ? "Start naval battle!"
+        : "Place a dock and at least one ship to battle";
+    }
+
     function updateShipButton() {
       const rem = Math.max(0, MAX_SHIPS - ships.length);
       shipCountEl.textContent = String(rem);
       btnShip.disabled = rem === 0;
+      updatePlayButton();
     }
 
     function resetWorld() {
+      if (typeof clearBattleEntities === "function") clearBattleEntities();
       for (let z = 0; z < GRID; z++) {
         const nz = z / SEG;
         for (let x = 0; x < GRID; x++) {
@@ -2590,34 +2874,788 @@
             }
           }
         }
+        updatePlayButton();
         showToast("Dock built! Drag pirate ships nearby");
       } else if (d.kind === "ship" && ships.length < MAX_SHIPS) {
-        const mesh = createPirateShipMesh();
+        const mesh = createPirateShipMesh(false);
         mesh.position.set(d.x, 0.05, d.z);
         mesh.rotation.y = d.angle;
         shipsGroup.add(mesh);
-        ships.push({ x: d.x, z: d.z, angle: d.angle, seed: Math.random(), mesh });
+        ships.push({
+          x: d.x,
+          z: d.z,
+          angle: d.angle,
+          seed: Math.random(),
+          mesh,
+          isEnemy: false,
+          alive: true,
+          sinking: false,
+          sinkT: 0,
+          sinkRollDir: 1,
+          moveAnim: null,
+        });
         updateShipButton();
+        if (ports.length >= 1 && ships.length === 1) {
+          showToast("Ship ready! Add more ships or press Play to battle");
+        }
       }
     }
 
-    btnPort.addEventListener("pointerdown", (e) => startToolbarDrag("port", e));
-    btnShip.addEventListener("pointerdown", (e) => startToolbarDrag("ship", e));
+    btnPort.addEventListener("pointerdown", (e) => { if (gamePhase === "setup") startToolbarDrag("port", e); });
+    btnShip.addEventListener("pointerdown", (e) => { if (gamePhase === "setup") startToolbarDrag("ship", e); });
     window.addEventListener("pointermove", updateToolbarDrag);
     window.addEventListener("pointerup", endToolbarDrag);
     window.addEventListener("pointercancel", endToolbarDrag);
 
-    // --- Pointer, Touch Pinch & Orbit Controls ---
+    // =========================================================================
+    // --- TURN-BASED 3D PIRATE NAVAL BATTLE MODE ---
+    // =========================================================================
+    var battleStateReady = false;
+    let gamePhase = "setup"; // "setup" | "player_turn" | "enemy_turn" | "gameover"
+    let battleTool = "move"; // "move" | "shoot" | "orbit"
+    let actionsLeft = 2;
+    let selectedShip = null;
+    let actionBusy = false;
+    let initialPlayerShips = [];
+    let enemyTurnTimer = 0;
+    let enemyQueue = [];
+
+    const enemies = [];
+    const enemiesGroup = new THREE.Group();
+    const projectilesGroup = new THREE.Group();
+    const fxGroup = new THREE.Group();
+    scene.add(enemiesGroup, projectilesGroup, fxGroup);
+
+    const projectiles = [];
+    const fxList = [];
+
+    // Selection ring around active player ship
+    const selectRingGeo = new THREE.RingGeometry(4.4, 5.2, 48);
+    selectRingGeo.rotateX(-Math.PI / 2);
+    const selectRingMat = new THREE.MeshBasicMaterial({ color: "#ffd966", transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide });
+    const selectRing = new THREE.Mesh(selectRingGeo, selectRingMat);
+    selectRing.visible = false;
+    selectRing.renderOrder = 7;
+    scene.add(selectRing);
+
+    // Movement range ring around selected ship
+    const moveRangeGeo = new THREE.RingGeometry(MOVE_RANGE - 0.85, MOVE_RANGE, 80);
+    moveRangeGeo.rotateX(-Math.PI / 2);
+    const moveRangeMat = new THREE.MeshBasicMaterial({ color: "#68d8ff", transparent: true, opacity: 0.44, depthTest: false, side: THREE.DoubleSide });
+    const moveRangeRing = new THREE.Mesh(moveRangeGeo, moveRangeMat);
+    moveRangeRing.visible = false;
+    moveRangeRing.renderOrder = 6;
+    scene.add(moveRangeRing);
+
+    // Short fading cannon aiming indicator (stops at AIM_INDICATOR_LEN — beyond is guesswork!)
+    const aimGroup = new THREE.Group();
+    aimGroup.visible = false;
+    scene.add(aimGroup);
+
+    const AIM_BEAD_COUNT = 9;
+    const aimBeadGeo = new THREE.SphereGeometry(0.55, 8, 6);
+    const aimBeads = [];
+    for (let i = 0; i < AIM_BEAD_COUNT; i++) {
+      const f = i / (AIM_BEAD_COUNT - 1);
+      const mat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color().lerpColors(new THREE.Color("#fff0a8"), new THREE.Color("#ff6e30"), f),
+        transparent: true,
+        opacity: Math.max(0.08, (1.0 - f * 0.92)),
+        depthTest: false,
+      });
+      const bead = new THREE.Mesh(aimBeadGeo, mat);
+      bead.renderOrder = 9;
+      aimGroup.add(bead);
+      aimBeads.push(bead);
+    }
+
+    // Small directional chevron near ship bow showing aim heading
+    const aimArrowShape = new THREE.Shape();
+    aimArrowShape.moveTo(0, 2.2);
+    aimArrowShape.lineTo(1.25, -0.7);
+    aimArrowShape.lineTo(0, 0.0);
+    aimArrowShape.lineTo(-1.25, -0.7);
+    aimArrowShape.closePath();
+    const aimArrowGeo = new THREE.ShapeGeometry(aimArrowShape);
+    aimArrowGeo.rotateX(-Math.PI / 2);
+    const aimArrowMat = new THREE.MeshBasicMaterial({ color: "#ffbd59", transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide });
+    const aimArrow = new THREE.Mesh(aimArrowGeo, aimArrowMat);
+    aimArrow.renderOrder = 9;
+    aimGroup.add(aimArrow);
+
+    // Shared FX geometries
+    const cannonBallGeo = new THREE.SphereGeometry(0.62, 10, 8);
+    const cannonBallMat = new THREE.MeshStandardMaterial({ color: "#1c1d20", roughness: 0.45, metalness: 0.72 });
+    const emberGeo = new THREE.SphereGeometry(0.45, 6, 5);
+    const puffGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    const splashRingGeo = new THREE.RingGeometry(0.82, 1.0, 32);
+    splashRingGeo.rotateX(-Math.PI / 2);
+
+    battleStateReady = true;
+
+    function raycastWaterPlane(clientX, clientY) {
+      ndc.x = (clientX / window.innerWidth) * 2 - 1;
+      ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      const out = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(planeZero, out)) return out;
+      return null;
+    }
+
+    function shortestAngleDelta(from, to) {
+      let d = (to - from + Math.PI) % (Math.PI * 2);
+      if (d < 0) d += Math.PI * 2;
+      return d - Math.PI;
+    }
+
+    function clearBattleEntities() {
+      if (!battleStateReady) return;
+      for (const e of enemies) enemiesGroup.remove(e.mesh);
+      enemies.length = 0;
+      for (const p of projectiles) projectilesGroup.remove(p.mesh);
+      projectiles.length = 0;
+      for (const fx of fxList) fxGroup.remove(fx.mesh);
+      fxList.length = 0;
+      selectedShip = null;
+      actionBusy = false;
+      enemyQueue = [];
+      enemyTurnTimer = 0;
+      aimGroup.visible = false;
+      selectRing.visible = false;
+      moveRangeRing.visible = false;
+      battleBanner.classList.add("hidden-ui");
+    }
+
+    function alivePlayerShips() {
+      return ships.filter((s) => s.alive);
+    }
+
+    function aliveEnemyShips() {
+      return enemies.filter((e) => e.alive);
+    }
+
+    function updateBattleHud() {
+      const allies = alivePlayerShips().length;
+      const foes = aliveEnemyShips().length;
+      allyCountEl.textContent = String(allies);
+      enemyCountEl.textContent = String(foes);
+
+      if (gamePhase === "player_turn") {
+        turnPill.textContent = "Your Turn";
+        turnPill.classList.remove("enemy");
+      } else if (gamePhase === "enemy_turn") {
+        turnPill.textContent = "Enemy Turn";
+        turnPill.classList.add("enemy");
+      } else if (gamePhase === "gameover") {
+        turnPill.textContent = foes === 0 ? "Victory" : "Defeat";
+        turnPill.classList.toggle("enemy", foes > 0);
+      }
+
+      const showPips = gamePhase === "player_turn" ? actionsLeft : 0;
+      pip1.classList.toggle("used", showPips < 1);
+      pip2.classList.toggle("used", showPips < 2);
+      btnEndTurn.disabled = gamePhase !== "player_turn" || actionBusy;
+    }
+
+    function setBattleTool(next) {
+      battleTool = next;
+      btnBattleMove.classList.toggle("active", next === "move");
+      btnBattleShoot.classList.toggle("active", next === "shoot");
+      btnBattleOrbit.classList.toggle("active", next === "orbit");
+    }
+
+    function selectShip(ship) {
+      selectedShip = ship && ship.alive && !ship.isEnemy ? ship : null;
+    }
+
+    function spawnFxPuff(x, y, z, colorHex, scaleStart, scaleEnd, vx, vy, vz, life, gravity = 0) {
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, depthWrite: false });
+      const mesh = new THREE.Mesh(puffGeo, mat);
+      mesh.position.set(x, y, z);
+      mesh.scale.setScalar(scaleStart);
+      fxGroup.add(mesh);
+      fxList.push({
+        kind: "puff",
+        mesh,
+        mat,
+        vx,
+        vy,
+        vz,
+        gravity,
+        scaleStart,
+        scaleEnd,
+        age: 0,
+        life,
+      });
+    }
+
+    function spawnWaterSplash(x, z, big = false) {
+      // Expanding white ripple ring on the ocean surface
+      const ringMat = new THREE.MeshBasicMaterial({ color: "#e8fbff", transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(splashRingGeo, ringMat);
+      ring.position.set(x, 0.22, z);
+      ring.renderOrder = 6;
+      fxGroup.add(ring);
+      fxList.push({
+        kind: "ring",
+        mesh: ring,
+        mat: ringMat,
+        scaleStart: big ? 1.8 : 1.0,
+        scaleEnd: big ? 14.0 : 8.5,
+        age: 0,
+        life: big ? 1.35 : 0.95,
+      });
+
+      // Vertical column of bright white spray droplets
+      const count = big ? 14 : 9;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+        const spd = (big ? 4.5 : 3.2) + Math.random() * 3.8;
+        spawnFxPuff(
+          x + Math.cos(a) * 0.5,
+          0.35,
+          z + Math.sin(a) * 0.5,
+          i % 2 === 0 ? "#ffffff" : "#bceeff",
+          big ? 0.85 : 0.6,
+          big ? 2.4 : 1.7,
+          Math.cos(a) * spd,
+          (big ? 11.5 : 8.5) + Math.random() * 6.0,
+          Math.sin(a) * spd,
+          0.75 + Math.random() * 0.4,
+          22.0
+        );
+      }
+    }
+
+    function spawnExplosion(x, y, z) {
+      // Expanding fiery shockwave ring
+      const ringMat = new THREE.MeshBasicMaterial({ color: "#ffb84d", transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(splashRingGeo, ringMat);
+      ring.position.set(x, Math.max(0.35, y), z);
+      ring.renderOrder = 8;
+      fxGroup.add(ring);
+      fxList.push({
+        kind: "ring",
+        mesh: ring,
+        mat: ringMat,
+        scaleStart: 1.4,
+        scaleEnd: 15.0,
+        age: 0,
+        life: 0.65,
+      });
+
+      // Fireball & wood splinters & dark smoke
+      const colors = ["#fff0a8", "#ff8d2b", "#e83f25", "#4a3322", "#3a3836"];
+      for (let i = 0; i < 20; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 2.5 + Math.random() * 10.5;
+        const col = colors[i % colors.length];
+        const isSmoke = i >= 13;
+        spawnFxPuff(
+          x + (Math.random() - 0.5) * 1.4,
+          y + 0.8 + Math.random() * 1.2,
+          z + (Math.random() - 0.5) * 1.4,
+          col,
+          isSmoke ? 1.1 : 0.75,
+          isSmoke ? 3.8 : 1.9,
+          Math.cos(a) * spd * (isSmoke ? 0.45 : 1.0),
+          (isSmoke ? 5.5 : 8.0) + Math.random() * 7.5,
+          Math.sin(a) * spd * (isSmoke ? 0.45 : 1.0),
+          isSmoke ? 1.55 : 0.75 + Math.random() * 0.35,
+          isSmoke ? -1.5 : 18.0
+        );
+      }
+    }
+
+    function spawnMuzzleFlash(x, y, z, dirX, dirZ) {
+      for (let i = 0; i < 6; i++) {
+        const spread = (Math.random() - 0.5) * 0.6;
+        const ca = Math.cos(spread), sa = Math.sin(spread);
+        const rx = dirX * ca - dirZ * sa;
+        const rz = dirX * sa + dirZ * ca;
+        const spd = 4.0 + Math.random() * 5.0;
+        spawnFxPuff(
+          x + dirX * 1.8,
+          y,
+          z + dirZ * 1.8,
+          i < 2 ? "#ffe07a" : "#e3e6ea",
+          0.55,
+          i < 2 ? 1.3 : 2.2,
+          rx * spd,
+          1.8 + Math.random() * 2.5,
+          rz * spd,
+          i < 2 ? 0.25 : 0.72,
+          -1.2
+        );
+      }
+    }
+
+    function isSpotDeepWater(x, z, margin = 7.5) {
+      if (Math.abs(x) > HALF_WORLD - 40 || Math.abs(z) > HALF_WORLD - 40) return false;
+      if (sampleHeight(x, z) >= -0.75) return false;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        if (sampleHeight(x + Math.cos(a) * margin, z + Math.sin(a) * margin) >= -0.45) return false;
+      }
+      return true;
+    }
+
+    function isWaterClearForMove(fromX, fromZ, toX, toZ, movingShip) {
+      if (Math.abs(toX) > HALF_WORLD - 25 || Math.abs(toZ) > HALF_WORLD - 25) return { ok: false, reason: "Out of ocean bounds" };
+      if (sampleHeight(toX, toZ) >= -0.45) return { ok: false, reason: "Cannot sail onto land" };
+
+      // Check along path so ships don't sail through islands
+      const dist = Math.hypot(toX - fromX, toZ - fromZ);
+      const steps = Math.max(4, Math.ceil(dist / 4.5));
+      for (let i = 1; i <= steps; i++) {
+        const f = i / steps;
+        const px = fromX + (toX - fromX) * f;
+        const pz = fromZ + (toZ - fromZ) * f;
+        if (sampleHeight(px, pz) >= -0.25) return { ok: false, reason: "Land blocks that route — sail around!" };
+      }
+
+      // Avoid stacking directly on top of another alive ship
+      for (const other of [...ships, ...enemies]) {
+        if (other === movingShip || !other.alive) continue;
+        if (Math.hypot(other.x - toX, other.z - toZ) < 6.4) {
+          return { ok: false, reason: "Too close to another ship" };
+        }
+      }
+      return { ok: true };
+    }
+
+    function spawnEnemyFleet() {
+      // Compute center of player's fleet/ports
+      let cx = 0, cz = 0, n = 0;
+      for (const s of ships) { cx += s.x; cz += s.z; n++; }
+      for (const p of ports) { cx += p.x; cz += p.z; n++; }
+      if (n > 0) { cx /= n; cz /= n; }
+
+      const targetCount = Math.min(4, Math.max(2, ships.length + 1));
+      const baseAngle = Math.random() * Math.PI * 2;
+
+      for (let i = 0; i < targetCount; i++) {
+        let placed = false;
+        for (let attempt = 0; attempt < 28 && !placed; attempt++) {
+          const spreadAngle = baseAngle + (i / targetCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.55 + attempt * 0.24;
+          const dist = ENEMY_SPAWN_MIN + Math.random() * (ENEMY_SPAWN_MAX - ENEMY_SPAWN_MIN);
+          const ex = cx + Math.cos(spreadAngle) * dist;
+          const ez = cz + Math.sin(spreadAngle) * dist;
+          if (!isSpotDeepWater(ex, ez, 9.5)) continue;
+
+          let tooClose = false;
+          for (const other of [...ships, ...enemies]) {
+            if (Math.hypot(other.x - ex, other.z - ez) < 28.0) { tooClose = true; break; }
+          }
+          if (tooClose) continue;
+
+          const angleToPlayer = Math.atan2(cx - ex, cz - ez);
+          const mesh = createPirateShipMesh(true);
+          mesh.position.set(ex, 0.05, ez);
+          mesh.rotation.y = angleToPlayer;
+          enemiesGroup.add(mesh);
+          enemies.push({
+            x: ex,
+            z: ez,
+            angle: angleToPlayer,
+            seed: Math.random(),
+            mesh,
+            isEnemy: true,
+            alive: true,
+            sinking: false,
+            sinkT: 0,
+            sinkRollDir: 1,
+            moveAnim: null,
+          });
+          placed = true;
+        }
+      }
+
+      // Pull camera out enough to frame the island and spot approaching distant enemies
+      camState.target.set(cx, 0, cz);
+      if (camState.distance < 250) camState.distance = 270;
+      camState.pitch = Math.max(0.68, Math.min(1.05, camState.pitch));
+      updateCamera();
+    }
+
+    function restorePlayerFleetFromSnapshot() {
+      for (const s of ships) shipsGroup.remove(s.mesh);
+      ships.length = 0;
+      for (const snap of initialPlayerShips) {
+        const mesh = createPirateShipMesh(false);
+        mesh.position.set(snap.x, 0.05, snap.z);
+        mesh.rotation.y = snap.angle;
+        shipsGroup.add(mesh);
+        ships.push({
+          x: snap.x,
+          z: snap.z,
+          angle: snap.angle,
+          seed: Math.random(),
+          mesh,
+          isEnemy: false,
+          alive: true,
+          sinking: false,
+          sinkT: 0,
+          sinkRollDir: 1,
+          moveAnim: null,
+        });
+      }
+      updateShipButton();
+    }
+
+    function startBattle() {
+      if (ports.length < 1 || ships.length < 1) {
+        showToast("Place a dock and at least one ship first!");
+        return;
+      }
+      // Snapshot player's setup ships so rematch/edit restores cleanly
+      initialPlayerShips = ships.map((s) => ({ x: s.x, z: s.z, angle: s.angle }));
+
+      clearBattleEntities();
+      for (const s of ships) {
+        s.alive = true;
+        s.sinking = false;
+        s.sinkT = 0;
+        s.moveAnim = null;
+        s.mesh.visible = true;
+        s.mesh.position.set(s.x, 0.05, s.z);
+        s.mesh.rotation.set(0, s.angle, 0);
+      }
+
+      gamePhase = "player_turn";
+      actionsLeft = 2;
+      actionBusy = false;
+      setBattleTool("move");
+
+      // Hide island setup UI, show battle HUD & controls
+      setupToolbar.classList.add("hidden-ui");
+      hintEl.classList.add("hidden");
+      battleHud.classList.remove("hidden-ui");
+      battleToolbar.classList.remove("hidden-ui");
+      battleBanner.classList.add("hidden-ui");
+      brushRing.visible = false;
+      for (const r of zoneRings) r.visible = false;
+
+      spawnEnemyFleet();
+      selectShip(alivePlayerShips()[0] || null);
+      updateBattleHud();
+      showToast(`${enemies.length} enemy warships spotted! Tap ship to move or drag to shoot`);
+    }
+
+    function rematchBattle() {
+      restorePlayerFleetFromSnapshot();
+      startBattle();
+    }
+
+    function exitBattleToSetup() {
+      clearBattleEntities();
+      if (initialPlayerShips.length > 0) restorePlayerFleetFromSnapshot();
+      gamePhase = "setup";
+      setupToolbar.classList.remove("hidden-ui");
+      battleHud.classList.add("hidden-ui");
+      battleToolbar.classList.add("hidden-ui");
+      battleBanner.classList.add("hidden-ui");
+      updatePlayButton();
+      showToast("Returned to island builder");
+    }
+
+    function checkBattleEnd() {
+      const allies = alivePlayerShips().length;
+      const foes = aliveEnemyShips().length;
+      updateBattleHud();
+      if (foes === 0) {
+        gamePhase = "gameover";
+        actionBusy = false;
+        selectShip(null);
+        bannerTitle.textContent = "Victory!";
+        bannerText.textContent = "All enemy warships have been sunk. Your island reigns supreme!";
+        battleBanner.classList.remove("hidden-ui");
+        updateBattleHud();
+        return true;
+      }
+      if (allies === 0) {
+        gamePhase = "gameover";
+        actionBusy = false;
+        selectShip(null);
+        bannerTitle.textContent = "Fleet Lost!";
+        bannerText.textContent = "Your pirate ships were sunk. Rally the fleet for a rematch!";
+        battleBanner.classList.remove("hidden-ui");
+        updateBattleHud();
+        return true;
+      }
+      return false;
+    }
+
+    function finishPlayerAction() {
+      actionBusy = false;
+      if (checkBattleEnd()) return;
+      actionsLeft = Math.max(0, actionsLeft - 1);
+      updateBattleHud();
+      if (actionsLeft <= 0) {
+        startEnemyTurn();
+      } else {
+        if (!selectedShip || !selectedShip.alive) {
+          selectShip(alivePlayerShips()[0] || null);
+        }
+      }
+    }
+
+    function startEnemyTurn() {
+      if (gamePhase === "gameover") return;
+      gamePhase = "enemy_turn";
+      actionsLeft = 0;
+      actionBusy = false;
+      aimGroup.visible = false;
+      updateBattleHud();
+
+      const aliveFoes = aliveEnemyShips();
+      if (aliveFoes.length === 0) {
+        checkBattleEnd();
+        return;
+      }
+
+      // Pick up to 2 enemy warships (closest to player ships act first)
+      const allies = alivePlayerShips();
+      const sorted = [...aliveFoes].sort((a, b) => {
+        const da = Math.min(...allies.map((p) => Math.hypot(p.x - a.x, p.z - a.z)));
+        const db = Math.min(...allies.map((p) => Math.hypot(p.x - b.x, p.z - b.z)));
+        return da - db;
+      });
+      enemyQueue = sorted.slice(0, 2);
+      if (enemyQueue.length === 1) enemyQueue.push(enemyQueue[0]); // last enemy gets 2 actions too!
+      enemyTurnTimer = 0.65;
+      showToast("Enemy fleet maneuvering...");
+    }
+
+    function executeEnemyAction(enemy) {
+      if (!enemy || !enemy.alive) {
+        enemyTurnTimer = 0.35;
+        return;
+      }
+      const allies = alivePlayerShips();
+      if (allies.length === 0) {
+        checkBattleEnd();
+        return;
+      }
+
+      // Target nearest alive player ship
+      let target = allies[0];
+      let minDist = Infinity;
+      for (const a of allies) {
+        const d = Math.hypot(a.x - enemy.x, a.z - enemy.z);
+        if (d < minDist) { minDist = d; target = a; }
+      }
+
+      const dx = target.x - enemy.x;
+      const dz = target.z - enemy.z;
+      const dist = Math.max(1, Math.hypot(dx, dz));
+      const baseHeading = Math.atan2(dx, dz);
+
+      const inFireRange = dist <= 150;
+      const preferMove = !inFireRange || (dist > 105 && Math.random() < 0.35);
+
+      if (preferMove) {
+        // Steer around any islands toward target
+        const stepDist = Math.min(MOVE_RANGE * 0.9, Math.max(24, dist - 55));
+        const tryAngles = [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35];
+        let destX = null, destZ = null;
+        for (const off of tryAngles) {
+          const ang = baseHeading + off;
+          const cx = enemy.x + Math.sin(ang) * stepDist;
+          const cz = enemy.z + Math.cos(ang) * stepDist;
+          if (isWaterClearForMove(enemy.x, enemy.z, cx, cz, enemy).ok) {
+            destX = cx;
+            destZ = cz;
+            break;
+          }
+        }
+        if (destX !== null) {
+          actionBusy = true;
+          commandShipMove(enemy, destX, destZ, () => {
+            actionBusy = false;
+            enemyTurnTimer = 0.45;
+          });
+          return;
+        }
+      }
+
+      // Fire cannonball with realistic spread (tighter at closer range)
+      const spread = 8.0 + Math.min(10.0, dist * 0.065);
+      const aimX = target.x + (Math.random() - 0.5) * spread * 2;
+      const aimZ = target.z + (Math.random() - 0.5) * spread * 2;
+      const fdx = aimX - enemy.x;
+      const fdz = aimZ - enemy.z;
+      const fDist = Math.max(MIN_SHOT_RANGE, Math.min(MAX_SHOT_RANGE, Math.hypot(fdx, fdz)));
+      const dirX = fdx / Math.max(0.001, Math.hypot(fdx, fdz));
+      const dirZ = fdz / Math.max(0.001, Math.hypot(fdx, fdz));
+
+      actionBusy = true;
+      fireCannonball(enemy, dirX, dirZ, fDist, () => {
+        actionBusy = false;
+        if (!checkBattleEnd()) {
+          enemyTurnTimer = 0.55;
+        }
+      });
+    }
+
+    function commandShipMove(ship, destX, destZ, onDone) {
+      const dist = Math.hypot(destX - ship.x, destZ - ship.z);
+      const targetAngle = Math.atan2(destX - ship.x, destZ - ship.z);
+      ship.moveAnim = {
+        fromX: ship.x,
+        fromZ: ship.z,
+        toX: destX,
+        toZ: destZ,
+        fromAngle: ship.angle,
+        toAngle: targetAngle,
+        t: 0,
+        dur: Math.max(0.55, Math.min(1.55, dist / 38.0)),
+        wakeTimer: 0,
+        onDone,
+      };
+    }
+
+    function fireCannonball(shooter, dirX, dirZ, shotDist, onDone) {
+      const startX = shooter.x + dirX * 2.2;
+      const startY = 2.1;
+      const startZ = shooter.z + dirZ * 2.2;
+      const endX = shooter.x + dirX * shotDist;
+      const endZ = shooter.z + dirZ * shotDist;
+      const peakY = 4.8 + shotDist * 0.175;
+      const dur = Math.max(0.58, Math.min(1.75, 0.38 + shotDist / 118.0));
+
+      spawnMuzzleFlash(startX, startY, startZ, dirX, dirZ);
+
+      const mesh = new THREE.Mesh(cannonBallGeo, cannonBallMat);
+      mesh.position.set(startX, startY, startZ);
+      projectilesGroup.add(mesh);
+
+      projectiles.push({
+        shooter,
+        mesh,
+        startX,
+        startY,
+        startZ,
+        endX,
+        endZ,
+        peakY,
+        t: 0,
+        dur,
+        trailTimer: 0,
+        onDone,
+      });
+    }
+
+    function sinkShip(ship) {
+      if (!ship.alive) return;
+      ship.alive = false;
+      ship.sinking = true;
+      ship.sinkT = 0;
+      ship.sinkRollDir = Math.random() > 0.5 ? 1 : -1;
+      ship.moveAnim = null;
+      if (selectedShip === ship) {
+        selectShip(alivePlayerShips()[0] || null);
+      }
+      spawnExplosion(ship.x, 1.5, ship.z);
+      spawnWaterSplash(ship.x, ship.z, true);
+      showToast(ship.isEnemy ? "Direct hit! Enemy warship sinking!" : "Hit! One of your ships is sinking!");
+      updateBattleHud();
+    }
+
+    function updateAimIndicator(ship, dirX, dirZ, shotDist) {
+      aimGroup.visible = true;
+      const startX = ship.x + dirX * 2.2;
+      const startY = 2.1;
+      const startZ = ship.z + dirZ * 2.2;
+      const peakY = 4.8 + shotDist * 0.175;
+
+      // Only show the indicator up to AIM_INDICATOR_LEN (26 units) — past that is aiming guesswork!
+      const visLen = Math.min(shotDist * 0.65, AIM_INDICATOR_LEN);
+      const minD = 4.2;
+
+      for (let i = 0; i < AIM_BEAD_COUNT; i++) {
+        const f = i / (AIM_BEAD_COUNT - 1);
+        const d = minD + f * Math.max(2.0, visLen - minD);
+        const u = Math.min(1, d / Math.max(1, shotDist));
+        const px = startX + dirX * (d - 2.2);
+        const pz = startZ + dirZ * (d - 2.2);
+        const py = startY * (1 - u) + 4.0 * peakY * u * (1 - u);
+        const bead = aimBeads[i];
+        bead.position.set(px, py, pz);
+        bead.scale.setScalar(1.05 - f * 0.55);
+      }
+
+      const arrowD = Math.min(visLen * 0.62, 14.0);
+      aimArrow.position.set(ship.x + dirX * arrowD, 0.45, ship.z + dirZ * arrowD);
+      aimArrow.rotation.y = Math.atan2(dirX, dirZ);
+    }
+
+    function pickPlayerShip(clientX, clientY) {
+      const proj = new THREE.Vector3();
+      const waterPt = raycastWaterPlane(clientX, clientY);
+      let best = null;
+      let bestScore = Infinity;
+
+      for (const s of ships) {
+        if (!s.alive) continue;
+        proj.set(s.x, 2.2, s.z).project(camera);
+        const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
+        const sy = (-proj.y * 0.5 + 0.5) * window.innerHeight;
+        const pxDist = Math.hypot(sx - clientX, sy - clientY);
+        const wDist = waterPt ? Math.hypot(waterPt.x - s.x, waterPt.z - s.z) : Infinity;
+
+        if (pxDist <= 42 || wDist <= 8.5) {
+          const score = Math.min(pxDist, wDist * 4.5);
+          if (score < bestScore) {
+            bestScore = score;
+            best = s;
+          }
+        }
+      }
+      return best;
+    }
+
+    // --- Battle Toolbar Listeners ---
+    btnPlay.addEventListener("click", () => startBattle());
+    btnRematch.addEventListener("click", () => rematchBattle());
+    btnBannerEdit.addEventListener("click", () => exitBattleToSetup());
+    btnBackSetup.addEventListener("click", () => exitBattleToSetup());
+
+    btnBattleMove.addEventListener("click", () => setBattleTool("move"));
+    btnBattleShoot.addEventListener("click", () => {
+      setBattleTool("shoot");
+      showToast("Drag from a ship toward target & release to fire");
+    });
+    btnBattleOrbit.addEventListener("click", () => setBattleTool("orbit"));
+    btnEndTurn.addEventListener("click", () => {
+      if (gamePhase === "player_turn" && !actionBusy) startEnemyTurn();
+    });
+    btnBattleZoomIn.addEventListener("click", () => {
+      camState.distance /= 1.32;
+      updateCamera();
+    });
+    btnBattleZoomOut.addEventListener("click", () => {
+      camState.distance *= 1.32;
+      updateCamera();
+    });
+
+    // --- Pointer, Touch Pinch & Orbit Controls (Unified Setup + Play Mode) ---
     const input = {
       painting: false,
       orbiting: false,
+      panning: false,
       hovering: false,
       x: 0,
       y: 0,
+      downX: 0,
+      downY: 0,
       lastX: 0,
       lastY: 0,
+      movedDist: 0,
       worldHit: null,
     };
+
+    let aimDrag = null; // { ship, active, dirX, dirZ, shotDist, dragDist }
 
     let touchPinchPrev = null;
     let isTouchPinching = false;
@@ -2639,6 +3677,9 @@
         isTouchPinching = true;
         input.painting = false;
         input.orbiting = false;
+        input.panning = false;
+        aimDrag = null;
+        aimGroup.visible = false;
         touchPinchPrev = getTouchPinch(e.touches);
       }
     }, { passive: false });
@@ -2680,17 +3721,40 @@
     canvas.addEventListener("pointerdown", (e) => {
       if (dragState || isTouchPinching) return;
       if (!hasInteracted) { hasInteracted = true; hintEl.classList.add("hidden"); }
-      input.x = input.lastX = e.clientX;
-      input.y = input.lastY = e.clientY;
+      input.x = input.lastX = input.downX = e.clientX;
+      input.y = input.lastY = input.downY = e.clientY;
+      input.movedDist = 0;
 
-      if (e.button === 2 || e.button === 1 || mode === 0) {
-        input.orbiting = true;
-        input.painting = false;
-      } else {
-        input.painting = true;
-        input.worldHit = raycastWorld(e.clientX, e.clientY);
-        if (input.worldHit) applyBrush(input.worldHit.x, input.worldHit.z, 0.52 * mode);
+      // Setup Mode Controls
+      if (gamePhase === "setup") {
+        if (e.button === 2 || e.button === 1 || mode === 0) {
+          input.orbiting = true;
+          input.painting = false;
+        } else {
+          input.painting = true;
+          input.worldHit = raycastWorld(e.clientX, e.clientY);
+          if (input.worldHit) applyBrush(input.worldHit.x, input.worldHit.z, 0.52 * mode);
+        }
+        return;
       }
+
+      // Play Mode Controls
+      if (e.button === 2 || e.button === 1 || battleTool === "orbit") {
+        input.orbiting = true;
+        return;
+      }
+
+      if (gamePhase === "player_turn" && !actionBusy && actionsLeft > 0) {
+        const hitShip = pickPlayerShip(e.clientX, e.clientY);
+        if (hitShip) {
+          selectShip(hitShip);
+          aimDrag = { ship: hitShip, active: false, dirX: 0, dirZ: 1, shotDist: 0, dragDist: 0 };
+          return;
+        }
+      }
+
+      // Pressing on open ocean/island in play mode allows panning on drag (or tapping to move on release)
+      input.panning = true;
     });
 
     canvas.addEventListener("pointermove", (e) => {
@@ -2701,12 +3765,43 @@
       const dy = e.clientY - input.lastY;
       input.x = e.clientX;
       input.y = e.clientY;
+      input.movedDist = Math.hypot(e.clientX - input.downX, e.clientY - input.downY);
 
       if (input.orbiting) {
         camState.yaw -= dx * 0.0065;
         camState.pitch += dy * 0.0055;
         updateCamera();
-      } else {
+      } else if (aimDrag) {
+        if (input.movedDist > 8) {
+          const pt = raycastWaterPlane(e.clientX, e.clientY);
+          if (pt) {
+            const adx = pt.x - aimDrag.ship.x;
+            const adz = pt.z - aimDrag.ship.z;
+            const dragDist = Math.hypot(adx, adz);
+            aimDrag.dragDist = dragDist;
+            if (dragDist >= 5.5) {
+              aimDrag.active = true;
+              aimDrag.dirX = adx / dragDist;
+              aimDrag.dirZ = adz / dragDist;
+              const power = Math.max(0, Math.min(1, (dragDist - 5.5) / 72.0));
+              aimDrag.shotDist = MIN_SHOT_RANGE + power * (MAX_SHOT_RANGE - MIN_SHOT_RANGE);
+              updateAimIndicator(aimDrag.ship, aimDrag.dirX, aimDrag.dirZ, aimDrag.shotDist);
+            } else {
+              aimDrag.active = false;
+              aimGroup.visible = false;
+            }
+          }
+        }
+      } else if (input.panning && gamePhase !== "setup") {
+        if (input.movedDist > 7) {
+          const panSpeed = camState.distance * 0.00145;
+          const sinY = Math.sin(camState.yaw);
+          const cosY = Math.cos(camState.yaw);
+          camState.target.x += (-dx * cosY - dy * sinY) * panSpeed;
+          camState.target.z += (dx * sinY - dy * cosY) * panSpeed;
+          updateCamera();
+        }
+      } else if (gamePhase === "setup") {
         input.worldHit = raycastWorld(e.clientX, e.clientY);
       }
 
@@ -2714,13 +3809,58 @@
       input.lastY = e.clientY;
     });
 
-    window.addEventListener("pointerup", () => {
+    function handlePointerRelease(e) {
+      if (aimDrag) {
+        const drag = aimDrag;
+        aimDrag = null;
+        aimGroup.visible = false;
+
+        if (drag.active && drag.dragDist >= 5.5 && gamePhase === "player_turn" && !actionBusy && actionsLeft > 0) {
+          actionBusy = true;
+          updateBattleHud();
+          fireCannonball(drag.ship, drag.dirX, drag.dirZ, drag.shotDist, () => finishPlayerAction());
+        } else if (drag.ship && drag.ship.alive) {
+          // Simple tap on a ship selects it cleanly
+          selectShip(drag.ship);
+        }
+      } else if (input.panning && gamePhase === "player_turn" && !actionBusy && actionsLeft > 0 && input.movedDist < 9 && e) {
+        // Quick tap on water while a ship is selected
+        if (selectedShip && selectedShip.alive) {
+          if (battleTool === "move") {
+            const pt = raycastWaterPlane(e.clientX, e.clientY);
+            if (pt) {
+              const dist = Math.hypot(pt.x - selectedShip.x, pt.z - selectedShip.z);
+              if (dist > MOVE_RANGE) {
+                showToast("Tap inside the blue ring to sail there");
+              } else if (dist >= 4.0) {
+                const check = isWaterClearForMove(selectedShip.x, selectedShip.z, pt.x, pt.z, selectedShip);
+                if (!check.ok) {
+                  showToast(check.reason);
+                } else {
+                  actionBusy = true;
+                  updateBattleHud();
+                  commandShipMove(selectedShip, pt.x, pt.z, () => finishPlayerAction());
+                }
+              }
+            }
+          } else if (battleTool === "shoot") {
+            showToast("Drag from a ship toward target & release to fire");
+          }
+        }
+      }
+
       input.painting = false;
       input.orbiting = false;
-    });
+      input.panning = false;
+    }
+
+    window.addEventListener("pointerup", handlePointerRelease);
     window.addEventListener("pointercancel", () => {
+      aimDrag = null;
+      aimGroup.visible = false;
       input.painting = false;
       input.orbiting = false;
+      input.panning = false;
     });
     canvas.addEventListener("pointerleave", () => {
       input.hovering = false;
@@ -2733,7 +3873,7 @@
     }, { passive: false });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
-    // --- Toolbar actions ---
+    // --- Setup Toolbar actions ---
     function setMode(next) {
       mode = next;
       btnRaise.classList.toggle("active", next === 1);
@@ -2774,8 +3914,8 @@
       lastTime = now;
       const t = (now - startTime) / 1000;
 
-      // Active terrain painting
-      if (input.painting && !dragState && !isTouchPinching && mode !== 0) {
+      // Active terrain painting (setup mode only)
+      if (gamePhase === "setup" && input.painting && !dragState && !isTouchPinching && mode !== 0) {
         const hit = raycastWorld(input.x, input.y);
         if (hit) {
           input.worldHit = hit;
@@ -2789,8 +3929,8 @@
       waterMat.uniforms.uTime.value = t;
       foamMat.uniforms.uTime.value = t;
 
-      // Subtle brush cursor ring
-      if (!dragState && mode !== 0 && input.worldHit && (input.painting || input.hovering)) {
+      // Subtle brush cursor ring (setup mode only)
+      if (gamePhase === "setup" && !dragState && mode !== 0 && input.worldHit && (input.painting || input.hovering)) {
         brushRing.visible = true;
         brushRing.position.set(input.worldHit.x, Math.max(0.28, input.worldHit.y + 0.28), input.worldHit.z);
         brushRing.scale.setScalar(brushRadius);
@@ -2799,12 +3939,51 @@
         brushRing.visible = false;
       }
 
-      // Show harbour zone rings when dragging a ship or raising terrain
-      const showZone = (dragState && dragState.kind === "ship") || (!dragState && input.painting && mode === 1);
+      // Show harbour zone rings in setup mode when dragging a ship or raising terrain
+      const showZone = gamePhase === "setup" && ((dragState && dragState.kind === "ship") || (!dragState && input.painting && mode === 1));
       for (const r of zoneRings) {
         r.visible = showZone;
         r.material.color.set(dragState && dragState.kind === "ship" ? "#9ee8ff" : "#ffd5a8");
         r.material.opacity = dragState && dragState.kind === "ship" ? 0.52 : 0.34;
+      }
+
+      // Battle selection ring & movement range ring
+      if (gamePhase === "player_turn" && selectedShip && selectedShip.alive) {
+        selectRing.visible = true;
+        selectRing.position.set(selectedShip.x, 0.30, selectedShip.z);
+        const pulse = 1.0 + Math.sin(t * 4.5) * 0.06;
+        selectRing.scale.setScalar(pulse);
+
+        const showMoveRing = !actionBusy && actionsLeft > 0 && battleTool === "move" && !(aimDrag && aimDrag.active);
+        moveRangeRing.visible = showMoveRing;
+        if (showMoveRing) {
+          moveRangeRing.position.set(selectedShip.x, 0.24, selectedShip.z);
+        }
+      } else {
+        selectRing.visible = false;
+        moveRangeRing.visible = false;
+      }
+
+      // Enemy turn scheduler
+      if (gamePhase === "enemy_turn" && !actionBusy) {
+        enemyTurnTimer -= dt;
+        if (enemyTurnTimer <= 0) {
+          if (enemyQueue.length > 0) {
+            const nextEnemy = enemyQueue.shift();
+            executeEnemyAction(nextEnemy);
+          } else {
+            // Back to player's turn!
+            if (!checkBattleEnd()) {
+              gamePhase = "player_turn";
+              actionsLeft = 2;
+              if (!selectedShip || !selectedShip.alive) {
+                selectShip(alivePlayerShips()[0] || null);
+              }
+              updateBattleHud();
+              showToast("Your turn! 2 actions available");
+            }
+          }
+        }
       }
 
       // GPU wind sway time uniform (zero CPU matrix overhead for wind!)
@@ -2854,8 +4033,77 @@
       }
       if (natureDirty) syncNatureInstances();
 
-      // Animate pirate ships gently bobbing on the 3D waves with fluttering flags
-      for (const s of ships) {
+      // Animate all ships (player + enemy): sailing, bobbing, flags, and sinking
+      for (const s of [...ships, ...enemies]) {
+        if (!s.mesh.visible) continue;
+
+        if (s.sinking) {
+          s.sinkT += dt / 2.4;
+          const u = Math.min(1, s.sinkT);
+          s.mesh.position.y = 0.05 - u * u * 11.5;
+          s.mesh.rotation.z = s.sinkRollDir * u * 1.25;
+          s.mesh.rotation.x = u * 0.58;
+          if (Math.random() < dt * 7.0 && u < 0.78) {
+            spawnFxPuff(
+              s.x + (Math.random() - 0.5) * 2.5,
+              Math.max(0.2, 2.0 - u * 2.2),
+              s.z + (Math.random() - 0.5) * 2.5,
+              "#424447",
+              0.7,
+              2.6,
+              (Math.random() - 0.5) * 1.4,
+              3.2 + Math.random() * 2.0,
+              (Math.random() - 0.5) * 1.4,
+              1.1,
+              -0.8
+            );
+          }
+          if (u >= 1) {
+            s.sinking = false;
+            s.mesh.visible = false;
+          }
+          continue;
+        }
+
+        if (s.moveAnim) {
+          const ma = s.moveAnim;
+          ma.t += dt / ma.dur;
+          const u = Math.min(1, ma.t);
+          const ease = u * u * (3 - 2 * u);
+          s.x = ma.fromX + (ma.toX - ma.fromX) * ease;
+          s.z = ma.fromZ + (ma.toZ - ma.fromZ) * ease;
+          const dAng = shortestAngleDelta(ma.fromAngle, ma.toAngle);
+          s.angle = ma.fromAngle + dAng * Math.min(1, u * 3.0);
+          s.mesh.position.x = s.x;
+          s.mesh.position.z = s.z;
+          s.mesh.rotation.y = s.angle;
+
+          // Foamy sailing wake puffs behind stern
+          ma.wakeTimer += dt;
+          if (ma.wakeTimer > 0.085) {
+            ma.wakeTimer = 0;
+            spawnFxPuff(
+              s.x - Math.sin(s.angle) * 4.4,
+              0.18,
+              s.z - Math.cos(s.angle) * 4.4,
+              "#dcf6ff",
+              0.65,
+              2.2,
+              0,
+              0.3,
+              0,
+              0.65,
+              0
+            );
+          }
+
+          if (u >= 1) {
+            const cb = ma.onDone;
+            s.moveAnim = null;
+            if (cb) cb();
+          }
+        }
+
         const bob = Math.sin(t * 1.8 + s.seed * 6.28) * 0.14;
         const roll = Math.sin(t * 1.3 + s.seed * 10.0) * 0.055;
         const pitch = Math.cos(t * 1.5 + s.seed * 7.5) * 0.038;
@@ -2871,6 +4119,79 @@
         if (s.mesh.userData.wake) {
           const wp = 1.0 + Math.sin(t * 2.2 + s.seed * 6.28) * 0.06;
           s.mesh.userData.wake.scale.set(wp, 1.0, wp);
+        }
+      }
+
+      // Animate cannonball projectiles & hit detection
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.t += dt / p.dur;
+        const u = Math.min(1, p.t);
+        const px = p.startX + (p.endX - p.startX) * u;
+        const pz = p.startZ + (p.endZ - p.startZ) * u;
+        const py = p.startY * (1 - u) + 4.0 * p.peakY * u * (1 - u);
+        p.mesh.position.set(px, py, pz);
+
+        p.trailTimer += dt;
+        if (p.trailTimer > 0.035) {
+          p.trailTimer = 0;
+          spawnFxPuff(px, py, pz, "#ffae47", 0.35, 0.9, 0, 0.8, 0, 0.32, 0);
+        }
+
+        // Check direct hull impact once cannonball leaves shooter's side
+        let hitTarget = null;
+        if (u > 0.12 && py < 7.2) {
+          for (const target of [...ships, ...enemies]) {
+            if (!target.alive || target === p.shooter) continue;
+            if (Math.hypot(target.x - px, target.z - pz) <= SHIP_HIT_RADIUS) {
+              hitTarget = target;
+              break;
+            }
+          }
+        }
+
+        const terrainH = sampleHeight(px, pz);
+        const hitLand = u > 0.08 && py <= terrainH + 0.35 && terrainH > 0.1;
+
+        if (hitTarget || hitLand || u >= 1) {
+          projectilesGroup.remove(p.mesh);
+          projectiles.splice(i, 1);
+
+          if (hitTarget) {
+            sinkShip(hitTarget);
+          } else if (hitLand) {
+            spawnExplosion(px, terrainH + 0.4, pz);
+            showToast("Cannonball struck the island!");
+          } else {
+            spawnWaterSplash(px, pz, false);
+          }
+
+          if (p.onDone) p.onDone();
+        }
+      }
+
+      // Animate particles, explosions, smoke, and water splashes
+      for (let i = fxList.length - 1; i >= 0; i--) {
+        const fx = fxList[i];
+        fx.age += dt;
+        const u = Math.min(1, fx.age / fx.life);
+        if (fx.kind === "ring") {
+          const sc = fx.scaleStart + (fx.scaleEnd - fx.scaleStart) * (1 - (1 - u) * (1 - u));
+          fx.mesh.scale.setScalar(sc);
+          fx.mat.opacity = (1 - u) * 0.85;
+        } else {
+          fx.vy -= fx.gravity * dt;
+          fx.mesh.position.x += fx.vx * dt;
+          fx.mesh.position.y += fx.vy * dt;
+          fx.mesh.position.z += fx.vz * dt;
+          const sc = fx.scaleStart + (fx.scaleEnd - fx.scaleStart) * u;
+          fx.mesh.scale.setScalar(sc);
+          fx.mat.opacity = (1 - u) * 0.88;
+        }
+        if (u >= 1) {
+          fxGroup.remove(fx.mesh);
+          fx.mat.dispose();
+          fxList.splice(i, 1);
         }
       }
 
