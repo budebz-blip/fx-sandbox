@@ -229,6 +229,9 @@
     <button id="btnPort" class="btn drag" type="button" title="Drag onto an island shoreline">⚓ Port</button>
     <button id="btnShip" class="btn drag ship" type="button" title="Drag into water close to a port">☠ Ships (3)</button>
     <div class="sep"></div>
+    <button id="btnZoomOut" class="btn" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+    <button id="btnZoomIn" class="btn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+    <div class="sep"></div>
     <button id="btnReset" class="btn reset" type="button">Reset</button>
   </div>
 
@@ -243,6 +246,8 @@
       const btnRaise = document.getElementById("btnRaise");
       const btnPort = document.getElementById("btnPort");
       const btnShip = document.getElementById("btnShip");
+      const btnZoomOut = document.getElementById("btnZoomOut");
+      const btnZoomIn = document.getElementById("btnZoomIn");
       const btnLower = document.getElementById("btnLower");
       const brushSizeInput = document.getElementById("brushSize");
       const btnReset = document.getElementById("btnReset");
@@ -347,7 +352,7 @@
 
         varying vec2 vUv;
         uniform sampler2D uHeight;
-        uniform sampler2D uEarth;
+        uniform sampler2D uAtlas;
         uniform vec2 uGridSize;
         uniform vec2 uResolution;
         uniform vec2 uCamOffset;
@@ -356,6 +361,7 @@
 
         const float WATER_LEVEL = 0.28;
         const float MAX_HEIGHT = 1.50;
+        const float TEX_SCALE = 5.6;
         const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
 
         // Smooth C2 hash noise (no grid clipping)
@@ -414,6 +420,30 @@
           return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
         }
 
+        // Sample one cell from the 3x2 seamless terrain atlas with border inset to prevent bleed
+        vec3 sampleTile(vec2 cell, vec2 p) {
+          vec2 local = fract(p);
+          float inset = 1.5 / 256.0;
+          local = mix(vec2(inset), vec2(1.0 - inset), local);
+          vec2 atlasUv = (cell + local) / vec2(3.0, 2.0);
+          return texture2D(uAtlas, atlasUv).rgb;
+        }
+
+        // Triplanar projection onto YZ (E/W slopes), XZ (N/S slopes), and XY (flat top)
+        vec3 sampleTriplanar(vec2 cell, vec3 worldPos, vec3 blendW, float scale) {
+          vec3 col = vec3(0.0);
+          if (blendW.z > 0.005) {
+            col += sampleTile(cell, worldPos.xy * scale) * blendW.z;
+          }
+          if (blendW.x > 0.005) {
+            col += sampleTile(cell, worldPos.yz * scale) * blendW.x;
+          }
+          if (blendW.y > 0.005) {
+            col += sampleTile(cell, worldPos.xz * scale) * blendW.y;
+          }
+          return col;
+        }
+
         // Fast, seamless, isotropic iterative wave caustics (no cells, no rectangles)
         float causticPattern(vec2 p, float t) {
           vec2 z = p;
@@ -448,11 +478,7 @@
 
           float h = sampleHeight(uv);
 
-          // Sample seamless earth texture for natural grit in earth/sand/rock
-          vec3 earthTex = texture2D(uEarth, aspectUv * 2.4).rgb;
-          float earthDetail = dot(earthTex, vec3(0.333)) - 0.42;
-
-          // Finite-difference normal from heightfield for sunlit 3D relief
+          // Finite-difference normal from heightfield for sunlit 3D relief & triplanar weights
           vec2 eps = 1.6 / uGridSize;
           float hR = sampleHeight(uv + vec2(eps.x, 0.0));
           float hL = sampleHeight(uv - vec2(eps.x, 0.0));
@@ -463,44 +489,66 @@
           float diff = clamp(dot(normal, lightDir), 0.0, 1.0);
           float slope = 1.0 - normal.z;
 
+          // Triplanar world position & sharp-yet-smooth axis blend weights
+          vec3 worldPos = vec3(aspectUv.x, aspectUv.y, h * 0.58);
+          vec3 triW = pow(abs(normal), vec3(4.0));
+          triW /= (triW.x + triW.y + triW.z + 1e-5);
+
           // Smooth isotropic FBM for organic biome boundaries
           float nLarge = fbm(aspectUv * 7.5);
           float nMed   = fbm(aspectUv * 18.0 + vec2(4.2, -3.1));
           float nFine  = valueNoise(ROT * aspectUv * 42.0 + vec2(11.3, 6.7));
           float hMod   = h + (nLarge - 0.5) * 0.045 + (nMed - 0.5) * 0.022;
 
-          // Terrain palette (beach sand -> earth -> grass -> forest -> deeper forest, with rock on steep slopes; NO snow)
-          vec3 colSeabed  = mix(vec3(0.20, 0.28, 0.29), vec3(0.74, 0.67, 0.49), smoothstep(0.04, WATER_LEVEL, hMod));
-          colSeabed += earthDetail * 0.09;
+          // Atlas tile coordinates (3 cols x 2 rows)
+          // Top row:    (0,0) sand,   (1,0) earth,       (2,0) grass
+          // Bottom row: (0,1) forest, (1,1) deep forest, (2,1) rock
+          vec3 colSeabed = mix(vec3(0.20, 0.28, 0.29), vec3(0.76, 0.69, 0.51), smoothstep(0.04, WATER_LEVEL, hMod));
+          if (h < WATER_LEVEL) {
+            vec3 sandBed = sampleTriplanar(vec2(0.0, 0.0), worldPos, triW, TEX_SCALE * 0.85);
+            colSeabed = mix(colSeabed, sandBed * vec3(0.95, 0.93, 0.86), smoothstep(0.04, WATER_LEVEL, h) * 0.65);
+          }
 
-          vec3 colWetSand = vec3(0.70, 0.60, 0.41);
-          vec3 colSand    = vec3(0.91, 0.82, 0.59) + earthDetail * 0.11;
-          vec3 colEarth   = mix(vec3(0.55, 0.42, 0.30), earthTex * 1.12, 0.52);
-          vec3 colGrass   = mix(vec3(0.34, 0.59, 0.25), vec3(0.50, 0.73, 0.32), nLarge * 0.65 + nFine * 0.35) + earthDetail * 0.05;
+          // Compute smooth elevation blend weights (sand -> earth -> grass -> forest -> deeper forest)
+          float wEarth      = smoothstep(0.355, 0.420, hMod);
+          float wGrass      = smoothstep(0.450, 0.525, hMod);
+          float wForest     = smoothstep(0.600, 0.700, hMod);
+          float wDeepForest = smoothstep(0.840, 1.050, hMod);
+          float cliffMask   = smoothstep(0.22, 0.44, slope) * smoothstep(0.56, 0.78, hMod) * 0.82;
 
+          vec3 terrain = vec3(0.0);
+          if (h >= WATER_LEVEL) {
+            // Only sample triplanar atlas tiles whose weight is visible at this pixel
+            vec3 texSand = (wEarth < 0.995) ? sampleTriplanar(vec2(0.0, 0.0), worldPos, triW, TEX_SCALE * 0.90) : vec3(0.0);
+            terrain = mix(texSand * vec3(0.86, 0.79, 0.66), texSand * vec3(1.04, 1.00, 0.92), smoothstep(WATER_LEVEL - 0.005, WATER_LEVEL + 0.045, hMod));
+
+            if (wEarth > 0.005 && wGrass < 0.995) {
+              vec3 texEarth = sampleTriplanar(vec2(1.0, 0.0), worldPos, triW, TEX_SCALE * 1.05);
+              terrain = mix(terrain, texEarth, wEarth);
+            }
+            if (wGrass > 0.005 && wForest < 0.995) {
+              vec3 texGrass = sampleTriplanar(vec2(2.0, 0.0), worldPos, triW, TEX_SCALE * 1.15);
+              terrain = mix(terrain, texGrass * (0.94 + 0.16 * nLarge), wGrass);
+            }
+            if (wForest > 0.005 && wDeepForest < 0.995) {
+              vec3 texForest = sampleTriplanar(vec2(0.0, 1.0), worldPos, triW, TEX_SCALE * 1.10);
+              terrain = mix(terrain, texForest, wForest);
+            }
+            if (wDeepForest > 0.005) {
+              vec3 texDeep = sampleTriplanar(vec2(1.0, 1.0), worldPos, triW, TEX_SCALE * 1.10);
+              terrain = mix(terrain, texDeep * 0.92, wDeepForest);
+            }
+            if (cliffMask > 0.005) {
+              vec3 texRock = sampleTriplanar(vec2(2.0, 1.0), worldPos, triW, TEX_SCALE * 1.15);
+              terrain = mix(terrain, texRock, cliffMask);
+            }
+          }
+
+          // Sunlit shading + subtle canopy relief in forest & deeper forest
           float canopy = fbm(aspectUv * 26.0 + vec2(2.7, 8.9));
-          float deepCanopy = fbm(ROT * aspectUv * 36.0 + vec2(-5.4, 3.2));
-          vec3 colForest     = mix(vec3(0.16, 0.37, 0.18), vec3(0.29, 0.52, 0.22), smoothstep(0.22, 0.82, canopy));
-          vec3 colDeepForest = mix(vec3(0.07, 0.20, 0.12), vec3(0.15, 0.31, 0.16), smoothstep(0.20, 0.85, deepCanopy));
-          vec3 colRock       = mix(vec3(0.38, 0.36, 0.34), vec3(0.52, 0.48, 0.44), nMed) + earthDetail * 0.18;
-
-          // Wider, painterly organic biome transitions across the taller 0..1.5 height range
-          vec3 terrain = colWetSand;
-          terrain = mix(terrain, colSand,       smoothstep(WATER_LEVEL - 0.005, WATER_LEVEL + 0.045, hMod));
-          terrain = mix(terrain, colEarth,      smoothstep(0.355, 0.420, hMod));
-          terrain = mix(terrain, colGrass,      smoothstep(0.450, 0.525, hMod));
-          terrain = mix(terrain, colForest,     smoothstep(0.600, 0.700, hMod));
-          terrain = mix(terrain, colDeepForest, smoothstep(0.840, 1.050, hMod));
-
-          // Exposed rocky cliff texture only on genuinely steep slopes high inland
-          float cliffMask = smoothstep(0.24, 0.46, slope) * smoothstep(0.58, 0.78, hMod);
-          terrain = mix(terrain, colRock, cliffMask * 0.78);
-
-          // Sunlit shading + rich layered canopy relief in forest & deeper forest
           float light = 0.72 + 0.46 * diff;
           float forestMask = smoothstep(0.60, 0.72, hMod);
-          float canopyVar = mix(canopy, deepCanopy, smoothstep(0.84, 1.08, hMod));
-          light *= 1.0 - forestMask * (0.14 - canopyVar * 0.22);
+          light *= 1.0 - forestMask * (0.10 - canopy * 0.18);
           terrain *= light;
 
           if (h < WATER_LEVEL) {
@@ -587,7 +635,7 @@
 
       // Uniforms
       const uHeightLoc = gl.getUniformLocation(program, "uHeight");
-      const uEarthLoc = gl.getUniformLocation(program, "uEarth");
+      const uAtlasLoc = gl.getUniformLocation(program, "uAtlas");
       const uGridSizeLoc = gl.getUniformLocation(program, "uGridSize");
       const uResolutionLoc = gl.getUniformLocation(program, "uResolution");
       const uCamOffsetLoc = gl.getUniformLocation(program, "uCamOffset");
@@ -606,10 +654,10 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.uniform1i(uHeightLoc, 0);
 
-      // Earth texture (reuses generated ground_earth.jpg for crisp earth/rock grit)
-      const earthTex = gl.createTexture();
+      // Single 3x2 seamless terrain atlas texture (no mipmaps to avoid cross-cell bleeding)
+      const atlasTex = gl.createTexture();
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, earthTex);
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
       gl.texImage2D(
         gl.TEXTURE_2D,
         0,
@@ -623,19 +671,17 @@
       );
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-      gl.uniform1i(uEarthLoc, 1);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.uniform1i(uAtlasLoc, 1);
 
-      const earthImg = new Image();
-      earthImg.onload = () => {
+      const atlasImg = new Image();
+      atlasImg.onload = () => {
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, earthTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, earthImg);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasImg);
       };
-      earthImg.src = "./assets/ground_earth.jpg";
+      atlasImg.src = "./assets/terrain_atlas.jpg";
 
       // --- Heightfield packing (0..MAX_HEIGHT -> 16-bit R+G) ---
       function packHeightAt(idx, h) {
@@ -1083,8 +1129,78 @@
       resize();
       resetWorld();
 
-      // --- Input handlers (paint with 1 pointer, pinch-zoom + pan with 2 pointers, wheel zoom) ---
-      function getPinchState() {
+      // --- Input handlers (paint with 1 pointer, pinch-zoom + pan with 2 fingers, wheel + button zoom) ---
+      let touchPinchPrev = null; // { dist, midX, midY }
+      let isTouchPinching = false;
+
+      function getTouchPinch(touchList) {
+        if (!touchList || touchList.length < 2) return null;
+        const a = touchList[0];
+        const b = touchList[1];
+        return {
+          dist: Math.max(10, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)),
+          midX: (a.clientX + b.clientX) * 0.5,
+          midY: (a.clientY + b.clientY) * 0.5,
+        };
+      }
+
+      function applyPinchZoom(prev, cur) {
+        if (!prev || !cur) return;
+        const anchor = screenToUv(prev.midX, prev.midY);
+        const scaleFactor = cur.dist / prev.dist;
+        cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom * scaleFactor));
+        cam.x = anchor.u - (cur.midX / vw) / cam.zoom;
+        cam.y = anchor.v - (cur.midY / vh) / cam.zoom;
+        clampCam();
+      }
+
+      // Native touch events for rock-solid pinch-zoom & pan on iOS Safari and Android Chrome
+      glCanvas.addEventListener(
+        "touchstart",
+        (e) => {
+          if (dragState) return;
+          if (e.touches.length >= 2) {
+            e.preventDefault();
+            isTouchPinching = true;
+            pointer.painting = false;
+            touchPinchPrev = getTouchPinch(e.touches);
+          }
+        },
+        { passive: false }
+      );
+
+      glCanvas.addEventListener(
+        "touchmove",
+        (e) => {
+          if (dragState) return;
+          if (e.touches.length >= 2) {
+            e.preventDefault();
+            isTouchPinching = true;
+            pointer.painting = false;
+            const cur = getTouchPinch(e.touches);
+            applyPinchZoom(touchPinchPrev, cur);
+            touchPinchPrev = cur;
+          }
+        },
+        { passive: false }
+      );
+
+      function onTouchEnd(e) {
+        if (e.touches.length < 2) {
+          touchPinchPrev = null;
+          if (isTouchPinching && e.touches.length === 0) {
+            isTouchPinching = false;
+          }
+        }
+      }
+      window.addEventListener("touchend", onTouchEnd, { passive: true });
+      window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+
+      // Prevent Safari page-level gesture zoom from hijacking pinch
+      document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+      document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+
+      function getPointerPinch() {
         const list = Array.from(pointers.values());
         if (list.length < 2) return null;
         const a = list[0];
@@ -1097,13 +1213,18 @@
       }
 
       function onPointerDown(e) {
+        if (dragState) return;
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         pointer.hasMoved = true;
-        try {
-          glCanvas.setPointerCapture(e.pointerId);
-        } catch (_) {}
 
-        if (pointers.size === 1) {
+        // Avoid setPointerCapture on touch so multi-touch pinch always fires cleanly
+        if (e.pointerType === "mouse") {
+          try {
+            glCanvas.setPointerCapture(e.pointerId);
+          } catch (_) {}
+        }
+
+        if (pointers.size === 1 && !isTouchPinching) {
           pointer.painting = true;
           pointer.x = e.clientX;
           pointer.y = e.clientY;
@@ -1115,9 +1236,8 @@
           }
           applyBrush(e.clientX, e.clientY, 0.036 * mode);
         } else if (pointers.size >= 2) {
-          // Transition smoothly into two-finger pinch zoom & pan
           pointer.painting = false;
-          pinchPrev = getPinchState();
+          pinchPrev = getPointerPinch();
         }
       }
 
@@ -1129,17 +1249,11 @@
           pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         }
 
+        if (isTouchPinching) return;
+
         if (pointers.size >= 2) {
-          const cur = getPinchState();
-          if (cur && pinchPrev) {
-            // Keep world point under previous midpoint pinned under new midpoint while zooming
-            const anchor = screenToUv(pinchPrev.midX, pinchPrev.midY);
-            const scaleFactor = cur.dist / pinchPrev.dist;
-            cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom * scaleFactor));
-            cam.x = anchor.u - (cur.midX / vw) / cam.zoom;
-            cam.y = anchor.v - (cur.midY / vh) / cam.zoom;
-            clampCam();
-          }
+          const cur = getPointerPinch();
+          applyPinchZoom(pinchPrev, cur);
           pinchPrev = cur;
           return;
         }
@@ -1153,24 +1267,22 @@
         if (pointers.size < 2) {
           pinchPrev = null;
         }
+        pointer.painting = false;
         if (pointers.size === 0) {
-          pointer.painting = false;
-        } else if (pointers.size === 1) {
-          // Avoid accidental paint burst right after lifting one pinch finger
-          pointer.painting = false;
+          isTouchPinching = false;
         }
       }
 
       function onWheel(e) {
         e.preventDefault();
-        const factor = Math.exp(-e.deltaY * 0.0014);
+        const factor = Math.exp(-e.deltaY * 0.0018);
         zoomAt(e.clientX, e.clientY, cam.zoom * factor);
       }
 
       glCanvas.addEventListener("pointerdown", onPointerDown);
       glCanvas.addEventListener("pointermove", onPointerMove);
-      glCanvas.addEventListener("pointerup", onPointerUp);
-      glCanvas.addEventListener("pointercancel", onPointerUp);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("pointercancel", onPointerUp);
       glCanvas.addEventListener("pointerleave", () => {
         pointer.hovering = false;
       });
@@ -1188,6 +1300,14 @@
         mode = -1;
         btnLower.classList.add("active");
         btnRaise.classList.remove("active");
+      });
+
+      btnZoomIn.addEventListener("click", () => {
+        zoomAt(vw * 0.5, vh * 0.5, cam.zoom * 1.35);
+      });
+
+      btnZoomOut.addEventListener("click", () => {
+        zoomAt(vw * 0.5, vh * 0.5, cam.zoom / 1.35);
       });
 
       brushSizeInput.addEventListener("input", () => {
