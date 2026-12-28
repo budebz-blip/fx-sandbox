@@ -440,6 +440,7 @@
     // --- Load seamless 3x2 Terrain Atlas ---
     const texLoader = new THREE.TextureLoader();
     const atlasTex = texLoader.load("./assets/terrain_atlas.jpg");
+    atlasTex.flipY = false;
     atlasTex.colorSpace = THREE.NoColorSpace;
     atlasTex.minFilter = THREE.LinearFilter;
     atlasTex.magFilter = THREE.LinearFilter;
@@ -540,19 +541,19 @@
 
           // 3x2 atlas: top (0,0) sand, (1,0) earth, (2,0) grass
           //            bot (0,1) forest, (1,1) deep forest, (2,1) rock
-          float wEarth      = smoothstep(1.2, 2.6, hMod);
-          float wGrass      = smoothstep(3.0, 4.6, hMod);
-          float wForest     = smoothstep(6.2, 8.4, hMod);
-          float wDeepForest = smoothstep(10.8, 14.0, hMod);
-          float cliffMask   = smoothstep(0.18, 0.42, slope) * smoothstep(2.4, 5.2, hMod) * 0.88;
+          float wEarth      = smoothstep(1.9, 3.3, hMod);
+          float wGrass      = smoothstep(3.8, 5.4, hMod);
+          float wForest     = smoothstep(7.0, 9.2, hMod);
+          float wDeepForest = smoothstep(11.4, 14.6, hMod);
+          float cliffMask   = smoothstep(0.18, 0.42, slope) * smoothstep(2.8, 5.6, hMod) * 0.88;
 
           vec3 texSand = (wEarth < 0.995)
             ? sampleTriplanar(vec2(0.0, 0.0), vWorldPos, triW, TEX_SCALE * 0.92)
             : vec3(0.0);
 
           // Slightly darker wet sand right near waterline
-          float wet = smoothstep(0.55, -0.35, h);
-          vec3 col = mix(texSand * vec3(1.03, 0.99, 0.90), texSand * vec3(0.76, 0.72, 0.62), wet * 0.65);
+          float wet = smoothstep(0.70, -0.35, h);
+          vec3 col = mix(texSand * vec3(1.04, 1.00, 0.90), texSand * vec3(0.76, 0.72, 0.62), wet * 0.60);
 
           if (wEarth > 0.005 && wGrass < 0.995) {
             col = mix(col, sampleTriplanar(vec2(1.0, 0.0), vWorldPos, triW, TEX_SCALE * 1.05), wEarth);
@@ -576,6 +577,13 @@
           vec3 light = mix(vec3(0.30, 0.34, 0.36), vec3(0.62, 0.68, 0.72), hemi) + vec3(0.95, 0.90, 0.78) * ndl * 0.72;
           col *= light;
 
+          // Fade deep outer seabed edges seamlessly into deep ocean tint (eliminates visible rectangle)
+          float edgeDist = 120.0 - max(abs(vWorldPos.x), abs(vWorldPos.z));
+          float edgeFade = smoothstep(0.0, 26.0, edgeDist);
+          if (h < 0.0) {
+            col = mix(vec3(0.02, 0.16, 0.31), col, edgeFade);
+          }
+
           // Subtle atmospheric distance fog
           float dist = length(cameraPosition - vWorldPos);
           float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
@@ -589,8 +597,17 @@
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     scene.add(terrainMesh);
 
+    // Seamless deep ocean floor backdrop so terrain bounds never show as a rectangle
+    const seabedBackdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(1100, 1100),
+      new THREE.MeshBasicMaterial({ color: "#05294f" })
+    );
+    seabedBackdrop.rotation.x = -Math.PI / 2;
+    seabedBackdrop.position.y = -3.8;
+    scene.add(seabedBackdrop);
+
     // --- Real 3D Transparent Water Surface with Depth Absorption, Caustics, Waves & Fresnel ---
-    const WATER_SIZE = 760;
+    const WATER_SIZE = 1100;
     const waterGeo = new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE, 96, 96);
     waterGeo.rotateX(-Math.PI / 2);
 
@@ -638,13 +655,15 @@
         const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
 
         float unpackDepth(vec2 uv) {
-          if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-            return 6.5;
+          float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+          if (edge <= 0.0) {
+            return 3.8;
           }
-          vec2 rg = texture2D(uHeightTex, uv).rg;
+          vec2 rg = texture2D(uHeightTex, clamp(uv, 0.0, 1.0)).rg;
           float norm = rg.r * (65280.0 / 65535.0) + rg.g * (255.0 / 65535.0);
           float h = uMinHeight + norm * (uMaxHeight - uMinHeight);
-          return -h; // positive underwater depth
+          float d = -h;
+          return mix(3.8, d, smoothstep(0.0, 0.10, edge));
         }
 
         // Fast seamless rotated wave caustics (no rectangular cells)
