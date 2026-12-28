@@ -240,7 +240,7 @@
     <div class="sep"></div>
     <label class="size-wrap" for="brushSize">
       <span>Size</span>
-      <input id="brushSize" type="range" min="4" max="24" value="10" step="0.5" />
+      <input id="brushSize" type="range" min="4" max="60" value="12" step="0.5" />
     </label>
     <div class="sep"></div>
     <button id="btnPort" class="btn drag" type="button" aria-label="Drag dock onto an island shoreline" title="Drag onto an island shoreline">
@@ -295,10 +295,10 @@
     const btnZoomIn = document.getElementById("btnZoomIn");
     const btnReset = document.getElementById("btnReset");
 
-    // --- World configuration ---
-    const WORLD_SIZE = 560;
+    // --- World configuration (8x total area: 1584 x 1584) ---
+    const WORLD_SIZE = 1584;
     const HALF_WORLD = WORLD_SIZE * 0.5;
-    const SEG = 220;
+    const SEG = 260;
     const GRID = SEG + 1;
     const WATER_LEVEL = 0.0;
     const MIN_HEIGHT = -7.0;
@@ -319,9 +319,9 @@
     const scene = new THREE.Scene();
     const SKY_HORIZON = new THREE.Color("#b8dff0");
     scene.background = SKY_HORIZON;
-    scene.fog = new THREE.FogExp2("#b8dff0", 0.0022);
+    scene.fog = new THREE.FogExp2("#b8dff0", 0.00048);
 
-    const skyGeo = new THREE.SphereGeometry(520, 24, 16);
+    const skyGeo = new THREE.SphereGeometry(3400, 24, 16);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -364,12 +364,12 @@
     scene.add(sunLight);
 
     // --- Camera (spherical orbit around target) ---
-    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 900);
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.8, 4800);
     const camState = {
       target: new THREE.Vector3(0, 0, 0),
-      distance: 105,
+      distance: 135,
       minDist: 22,
-      maxDist: 195,
+      maxDist: 2200,
       yaw: 0.42,
       pitch: 0.88, // radians above horizon (slightly tilted top-down default)
     };
@@ -377,7 +377,7 @@
     function updateCamera() {
       camState.distance = Math.max(camState.minDist, Math.min(camState.maxDist, camState.distance));
       camState.pitch = Math.max(0.24, Math.min(1.48, camState.pitch));
-      const halfPan = HALF_WORLD * 0.46;
+      const halfPan = HALF_WORLD * 0.85;
       camState.target.x = Math.max(-halfPan, Math.min(halfPan, camState.target.x));
       camState.target.z = Math.max(-halfPan, Math.min(halfPan, camState.target.z));
 
@@ -456,7 +456,7 @@
         uAtlas: { value: atlasTex },
         uSunDir: { value: sunDir },
         uFogColor: { value: SKY_HORIZON },
-        uFogDensity: { value: 0.0022 },
+        uFogDensity: { value: 0.00048 },
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -578,8 +578,8 @@
           col *= light;
 
           // Fade deep outer seabed edges seamlessly into deep ocean tint (eliminates visible rectangle)
-          float edgeDist = 280.0 - max(abs(vWorldPos.x), abs(vWorldPos.z));
-          float edgeFade = smoothstep(0.0, 40.0, edgeDist);
+          float edgeDist = 792.0 - max(abs(vWorldPos.x), abs(vWorldPos.z));
+          float edgeFade = smoothstep(0.0, 100.0, edgeDist);
           if (h < 0.0) {
             col = mix(vec3(0.02, 0.16, 0.31), col, edgeFade);
           }
@@ -599,7 +599,7 @@
 
     // Seamless deep ocean floor backdrop so terrain bounds never show as a rectangle
     const seabedBackdrop = new THREE.Mesh(
-      new THREE.PlaneGeometry(1100, 1100),
+      new THREE.PlaneGeometry(3400, 3400),
       new THREE.MeshBasicMaterial({ color: "#05294f" })
     );
     seabedBackdrop.rotation.x = -Math.PI / 2;
@@ -607,8 +607,8 @@
     scene.add(seabedBackdrop);
 
     // --- Real 3D Transparent Water Surface with Depth Absorption, Caustics, Waves & Fresnel ---
-    const WATER_SIZE = 1100;
-    const waterGeo = new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE, 96, 96);
+    const WATER_SIZE = 3400;
+    const waterGeo = new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE, 112, 112);
     waterGeo.rotateX(-Math.PI / 2);
 
     const waterMat = new THREE.ShaderMaterial({
@@ -622,7 +622,7 @@
         uMinHeight: { value: MIN_HEIGHT },
         uMaxHeight: { value: MAX_HEIGHT },
         uFogColor: { value: SKY_HORIZON },
-        uFogDensity: { value: 0.0022 },
+        uFogDensity: { value: 0.00048 },
       },
       vertexShader: `
         uniform float uTime;
@@ -1044,7 +1044,7 @@
     const zoneRings = [];
 
     // --- Automatic Tree Spawning & Subtle Wind Animation ---
-    const TREE_CELLS = 112;
+    const TREE_CELLS = 180;
     const trees = new Map();
     const treeGroup = new THREE.Group();
     scene.add(treeGroup);
@@ -1114,7 +1114,7 @@
     }
 
     // --- Scattered 3D Boulders & Rocks (never on sand: h >= 3.8) ---
-    const ROCK_CELLS = 74;
+    const ROCK_CELLS = 110;
     const rocks = new Map();
     const rockGroup = new THREE.Group();
     scene.add(rockGroup);
@@ -1361,7 +1361,7 @@
       rebuildRockSlots();
 
       camState.target.set(0, 0, 0);
-      camState.distance = 105;
+      camState.distance = 135;
       camState.yaw = 0.42;
       camState.pitch = 0.88;
       updateCamera();
