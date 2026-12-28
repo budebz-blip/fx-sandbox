@@ -919,12 +919,11 @@
 
     // --- Turn-Based Naval Battle Configuration ---
     const MOVE_RANGE = 56.0;
-    const AIM_INDICATOR_LEN = 26.0; // Visible indicator stops short — rest is aiming guesswork!
-    const MIN_SHOT_RANGE = 18.0;
-    const MAX_SHOT_RANGE = 210.0;
+    const MIN_SHOT_RANGE = 8.0;
+    const MAX_SHOT_RANGE = 70.0; // 1/3 of previous 210 range for tense close-quarters naval combat
     const SHIP_HIT_RADIUS = 5.4;
-    const ENEMY_SPAWN_MIN = 155.0;
-    const ENEMY_SPAWN_MAX = 225.0;
+    const ENEMY_SPAWN_MIN = 110.0;
+    const ENEMY_SPAWN_MAX = 160.0;
 
     // --- Renderer ---
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -3976,12 +3975,12 @@
       const dist = Math.max(1, Math.hypot(dx, dz));
       const baseHeading = Math.atan2(dx, dz);
 
-      const inFireRange = dist <= 150;
-      const preferMove = !inFireRange || (dist > 105 && Math.random() < 0.35);
+      const inFireRange = dist <= 68;
+      const preferMove = !inFireRange || (dist > 54 && Math.random() < 0.35);
 
       if (preferMove) {
         // Steer around any islands toward target
-        const stepDist = Math.min(MOVE_RANGE * 0.9, Math.max(24, dist - 55));
+        const stepDist = Math.min(MOVE_RANGE * 0.9, Math.max(18, dist - 42));
         const tryAngles = [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35];
         let destX = null, destZ = null;
         for (const off of tryAngles) {
@@ -4005,7 +4004,7 @@
       }
 
       // Fire cannonball with realistic spread (tighter at closer range)
-      const spread = 8.0 + Math.min(10.0, dist * 0.065);
+      const spread = 5.5 + Math.min(6.5, dist * 0.08);
       const aimX = target.x + (Math.random() - 0.5) * spread * 2;
       const aimZ = target.z + (Math.random() - 0.5) * spread * 2;
       const fdx = aimX - enemy.x;
@@ -4046,8 +4045,8 @@
       const startZ = shooter.z + dirZ * 2.2;
       const endX = shooter.x + dirX * shotDist;
       const endZ = shooter.z + dirZ * shotDist;
-      const peakY = 4.8 + shotDist * 0.175;
-      const dur = Math.max(0.58, Math.min(1.75, 0.38 + shotDist / 118.0));
+      const peakY = 3.6 + shotDist * 0.25;
+      const dur = Math.max(0.45, Math.min(1.15, 0.30 + shotDist / 72.0));
 
       spawnMuzzleFlash(startX, startY, startZ, dirX, dirZ);
 
@@ -4095,47 +4094,45 @@
       updateBattleHud();
     }
 
-    function updateAimIndicator(ship, dirX, dirZ, shotDist, pullDist, power) {
+    let simTime = 0;
+
+    function computeWaveWobbledAim(drag, t) {
+      const seed = drag.ship.seed;
+      // Ocean swells rocking the boat cause live heading sway & range heave
+      const yawWobble = Math.sin(t * 2.15 + seed * 10.0) * 0.145 + Math.cos(t * 3.35 + seed * 6.3) * 0.06;
+      const distWobble = 1.0 + Math.sin(t * 1.85 + seed * 7.5) * 0.13 + Math.cos(t * 2.85 + seed * 4.1) * 0.05;
+      const cosW = Math.cos(yawWobble);
+      const sinW = Math.sin(yawWobble);
+      const dirX = drag.baseDirX * cosW - drag.baseDirZ * sinW;
+      const dirZ = drag.baseDirX * sinW + drag.baseDirZ * cosW;
+      const shotDist = Math.max(MIN_SHOT_RANGE, Math.min(MAX_SHOT_RANGE * 1.08, drag.baseShotDist * distWobble));
+      return { dirX, dirZ, shotDist };
+    }
+
+    function updateAimIndicator(drag, t) {
+      const ship = drag.ship;
+      const { dirX, dirZ, shotDist } = computeWaveWobbledAim(drag, t);
+
       aimGroup.visible = true;
       const startX = ship.x + dirX * 2.2;
       const startY = 2.1;
       const startZ = ship.z + dirZ * 2.2;
       const endX = ship.x + dirX * shotDist;
       const endZ = ship.z + dirZ * shotDist;
-      const peakY = 4.8 + shotDist * 0.175;
+      const peakY = 3.6 + shotDist * 0.25;
 
-      // Trace the exact projectile path so the full arc stops accurately at enemy ships, island ridges, or water
+      // Trace pure ballistic arc against terrain/water only (no target lock-on or snapping)
       let hitU = 1.0;
-      let lockedEnemy = false;
       let impactX = endX;
       let impactY = 0.35;
       let impactZ = endZ;
 
-      const STEPS = 64;
+      const STEPS = 48;
       for (let s = 1; s <= STEPS; s++) {
         const u = s / STEPS;
         const px = startX + (endX - startX) * u;
         const pz = startZ + (endZ - startZ) * u;
         const py = startY * (1 - u) + 4.0 * peakY * u * (1 - u);
-
-        if (u > 0.12 && py < 7.2) {
-          let hitShip = null;
-          for (const target of [...enemies, ...ships]) {
-            if (!target.alive || target === ship) continue;
-            if (Math.hypot(target.x - px, target.z - pz) <= SHIP_HIT_RADIUS) {
-              hitShip = target;
-              break;
-            }
-          }
-          if (hitShip) {
-            hitU = u;
-            lockedEnemy = hitShip.isEnemy;
-            impactX = hitShip.x;
-            impactY = 0.55;
-            impactZ = hitShip.z;
-            break;
-          }
-        }
 
         const th = sampleHeight(px, pz);
         if (u > 0.08 && py <= th + 0.35 && th > 0.1) {
@@ -4147,7 +4144,7 @@
         }
       }
 
-      // Distribute all 20 beads evenly along the full arc from ship to landing target
+      // Distribute all 20 beads evenly along the wobbling parabolic arc
       for (let i = 0; i < AIM_BEAD_COUNT; i++) {
         const f = i / (AIM_BEAD_COUNT - 1);
         const u = 0.03 + f * Math.max(0.02, hitU - 0.03);
@@ -4156,43 +4153,37 @@
         const py = startY * (1 - u) + 4.0 * peakY * u * (1 - u);
         const bead = aimBeads[i];
         bead.position.set(px, py, pz);
-        bead.scale.setScalar(0.85 + Math.sin(f * Math.PI) * 0.38);
+        bead.scale.setScalar(0.82 + Math.sin(f * Math.PI) * 0.35);
       }
 
-      // Position landing bullseye ring & center dot right where the cannonball will land
+      // Clean consistent golden landing ring (no enemy lock-on highlight)
       aimTargetRing.position.set(impactX, impactY, impactZ);
       aimTargetDot.position.set(impactX, impactY + 0.05, impactZ);
-      if (lockedEnemy) {
-        aimTargetRingMat.color.set("#ff4533");
-        aimTargetDotMat.color.set("#ffe666");
-        aimTargetRing.scale.setScalar(1.22);
-      } else {
-        aimTargetRingMat.color.set("#ffe066");
-        aimTargetDotMat.color.set("#fff7c2");
-        aimTargetRing.scale.setScalar(1.0);
-      }
+      aimTargetRingMat.color.set("#ffe066");
+      aimTargetDotMat.color.set("#fff7c2");
+      aimTargetRing.scale.setScalar(1.0);
 
-      const arrowD = Math.min(shotDist * 0.25, 13.0);
+      const arrowD = Math.min(shotDist * 0.28, 11.0);
       aimArrow.position.set(ship.x + dirX * arrowD, 0.48, ship.z + dirZ * arrowD);
       aimArrow.rotation.y = Math.atan2(dirX, dirZ);
 
-      // Update rear slingshot pull-back charge tether behind the ship
-      const clampedPull = Math.min(pullDist, 77.5);
-      const hx = ship.x - dirX * clampedPull;
-      const hz = ship.z - dirZ * clampedPull;
+      // Update rear slingshot pull-back charge tether anchored to player's pull direction
+      const clampedPull = Math.min(drag.dragDist, 53.5);
+      const hx = ship.x - drag.baseDirX * clampedPull;
+      const hz = ship.z - drag.baseDirZ * clampedPull;
       const lp = pullLineGeo.attributes.position;
       lp.setXYZ(0, ship.x, 0.55, ship.z);
       lp.setXYZ(1, hx, 0.55, hz);
       lp.needsUpdate = true;
       pullHandle.position.set(hx, 0.55, hz);
-      pullHandle.scale.setScalar(0.85 + power * 0.55);
-      const chargeCol = new THREE.Color().lerpColors(new THREE.Color("#ffe07d"), new THREE.Color("#ff4d2e"), power);
+      pullHandle.scale.setScalar(0.85 + drag.power * 0.55);
+      const chargeCol = new THREE.Color().lerpColors(new THREE.Color("#ffe07d"), new THREE.Color("#ff4d2e"), drag.power);
       pullLineMat.color.copy(chargeCol);
       pullHandleMat.color.copy(chargeCol);
 
       // Show live kid-friendly cannon power bar
       powerMeter.classList.remove("hidden-ui");
-      powerFill.style.width = `${Math.max(6, Math.round(power * 100))}%`;
+      powerFill.style.width = `${Math.max(6, Math.round(drag.power * 100))}%`;
     }
 
     function pickPlayerShip(clientX, clientY) {
@@ -4353,7 +4344,7 @@
         const hitShip = pickPlayerShip(e.clientX, e.clientY);
         if (hitShip) {
           selectShip(hitShip);
-          aimDrag = { ship: hitShip, active: false, dirX: 0, dirZ: 1, shotDist: 0, dragDist: 0 };
+          aimDrag = { ship: hitShip, active: false, baseDirX: 0, baseDirZ: 1, baseShotDist: 0, dragDist: 0, power: 0 };
           return;
         }
       }
@@ -4385,13 +4376,13 @@
             const adz = aimDrag.ship.z - pt.z;
             const dragDist = Math.hypot(adx, adz);
             aimDrag.dragDist = dragDist;
-            if (dragDist >= 5.5) {
+            if (dragDist >= 5.0) {
               aimDrag.active = true;
-              aimDrag.dirX = adx / dragDist;
-              aimDrag.dirZ = adz / dragDist;
-              const power = Math.max(0, Math.min(1, (dragDist - 5.5) / 72.0));
-              aimDrag.shotDist = MIN_SHOT_RANGE + power * (MAX_SHOT_RANGE - MIN_SHOT_RANGE);
-              updateAimIndicator(aimDrag.ship, aimDrag.dirX, aimDrag.dirZ, aimDrag.shotDist, dragDist, power);
+              aimDrag.baseDirX = adx / dragDist;
+              aimDrag.baseDirZ = adz / dragDist;
+              aimDrag.power = Math.max(0, Math.min(1, (dragDist - 5.0) / 48.0));
+              aimDrag.baseShotDist = MIN_SHOT_RANGE + aimDrag.power * (MAX_SHOT_RANGE - MIN_SHOT_RANGE);
+              updateAimIndicator(aimDrag, simTime);
             } else {
               aimDrag.active = false;
               aimGroup.visible = false; powerMeter.classList.add("hidden-ui");
@@ -4421,10 +4412,11 @@
         aimDrag = null;
         aimGroup.visible = false; powerMeter.classList.add("hidden-ui");
 
-        if (drag.active && drag.dragDist >= 5.5 && gamePhase === "player_turn" && !actionBusy && actionsLeft > 0) {
+        if (drag.active && drag.dragDist >= 5.0 && gamePhase === "player_turn" && !actionBusy && actionsLeft > 0) {
           actionBusy = true;
           updateBattleHud();
-          fireCannonball(drag.ship, drag.dirX, drag.dirZ, drag.shotDist, () => finishPlayerAction());
+          const { dirX, dirZ, shotDist } = computeWaveWobbledAim(drag, simTime);
+          fireCannonball(drag.ship, dirX, dirZ, shotDist, () => finishPlayerAction());
         } else if (drag.ship && drag.ship.alive) {
           // Simple tap on a ship selects it cleanly
           selectShip(drag.ship);
@@ -4519,6 +4511,7 @@
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
       const t = (now - startTime) / 1000;
+      simTime = t;
 
       // Active terrain painting (setup mode only)
       if (gamePhase === "setup" && input.painting && !dragState && !isTouchPinching && mode !== 0) {
@@ -4553,12 +4546,16 @@
         r.material.opacity = dragState && dragState.kind === "ship" ? 0.52 : 0.34;
       }
 
-      // Battle selection ring & movement range ring
+      // Battle selection ring, movement range ring, and live wave-wobbling aiming arc
       if (gamePhase === "player_turn" && selectedShip && selectedShip.alive) {
         selectRing.visible = true;
         selectRing.position.set(selectedShip.x, 0.30, selectedShip.z);
         const pulse = 1.0 + Math.sin(t * 4.5) * 0.06;
         selectRing.scale.setScalar(pulse);
+
+        if (aimDrag && aimDrag.active && !actionBusy && actionsLeft > 0) {
+          updateAimIndicator(aimDrag, t);
+        }
 
         const showMoveRing = !actionBusy && actionsLeft > 0 && battleTool === "move" && !(aimDrag && aimDrag.active);
         moveRangeRing.visible = showMoveRing;
