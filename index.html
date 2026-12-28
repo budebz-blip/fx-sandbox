@@ -485,7 +485,7 @@
   <!-- Play Mode Battle Toolbar (replaces setup toolbar during battle) -->
   <div id="battleToolbar" class="toolbar hidden-ui" role="toolbar" aria-label="Naval battle controls">
     <button id="btnBattleMove" class="btn move active" type="button" title="Tap water near selected ship to sail">Move</button>
-    <button id="btnBattleShoot" class="btn shoot" type="button" title="Drag from ship toward target and release to fire">Shoot</button>
+    <button id="btnBattleShoot" class="btn shoot" type="button" title="Pull back from ship to charge cannon and release to fire">Shoot</button>
     <button id="btnEndTurn" class="btn end-turn" type="button" title="End your turn early">End Turn</button>
     <div class="sep"></div>
     <button id="btnBattleOrbit" class="btn orbit" type="button" title="Orbit camera">Orbit</button>
@@ -2983,6 +2983,23 @@
     aimArrow.renderOrder = 9;
     aimGroup.add(aimArrow);
 
+    // Rear slingshot pull-back tether showing cannon charge behind the ship
+    const pullLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.5, 0),
+      new THREE.Vector3(0, 0.5, -1),
+    ]);
+    const pullLineMat = new THREE.LineBasicMaterial({ color: "#ffd269", transparent: true, opacity: 0.78, depthTest: false });
+    const pullLine = new THREE.Line(pullLineGeo, pullLineMat);
+    pullLine.renderOrder = 8;
+    aimGroup.add(pullLine);
+
+    const pullHandleGeo = new THREE.RingGeometry(0.95, 1.55, 24);
+    pullHandleGeo.rotateX(-Math.PI / 2);
+    const pullHandleMat = new THREE.MeshBasicMaterial({ color: "#ff9b42", transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide });
+    const pullHandle = new THREE.Mesh(pullHandleGeo, pullHandleMat);
+    pullHandle.renderOrder = 9;
+    aimGroup.add(pullHandle);
+
     // Shared FX geometries
     const cannonBallGeo = new THREE.SphereGeometry(0.62, 10, 8);
     const cannonBallMat = new THREE.MeshStandardMaterial({ color: "#1c1d20", roughness: 0.45, metalness: 0.72 });
@@ -2990,6 +3007,16 @@
     const puffGeo = new THREE.DodecahedronGeometry(1.0, 0);
     const splashRingGeo = new THREE.RingGeometry(0.82, 1.0, 32);
     splashRingGeo.rotateX(-Math.PI / 2);
+    const coreGeo = new THREE.SphereGeometry(1.0, 14, 12);
+    const splinterGeo = new THREE.BoxGeometry(0.42, 0.24, 2.3);
+
+    // Dynamic fiery blast flash light for huge ship-hit explosions
+    const explosionLight = new THREE.PointLight("#ff9838", 0, 140, 1.35);
+    explosionLight.position.set(0, -50, 0);
+    scene.add(explosionLight);
+    let explosionLightAge = 1;
+    let camShake = 0;
+    const delayedBlasts = [];
 
     battleStateReady = true;
 
@@ -3016,6 +3043,10 @@
       projectiles.length = 0;
       for (const fx of fxList) fxGroup.remove(fx.mesh);
       fxList.length = 0;
+      delayedBlasts.length = 0;
+      camShake = 0;
+      explosionLight.intensity = 0;
+      explosionLightAge = 1;
       selectedShip = null;
       actionBusy = false;
       enemyQueue = [];
@@ -3127,43 +3158,121 @@
       }
     }
 
-    function spawnExplosion(x, y, z) {
-      // Expanding fiery shockwave ring
-      const ringMat = new THREE.MeshBasicMaterial({ color: "#ffb84d", transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide });
-      const ring = new THREE.Mesh(splashRingGeo, ringMat);
-      ring.position.set(x, Math.max(0.35, y), z);
-      ring.renderOrder = 8;
-      fxGroup.add(ring);
-      fxList.push({
-        kind: "ring",
-        mesh: ring,
-        mat: ringMat,
-        scaleStart: 1.4,
-        scaleEnd: 15.0,
-        age: 0,
-        life: 0.65,
-      });
+    function spawnExplosion(x, y, z, huge = false) {
+      const m = huge ? 1.0 : 0.62;
 
-      // Fireball & wood splinters & dark smoke
-      const colors = ["#fff0a8", "#ff8d2b", "#e83f25", "#4a3322", "#3a3836"];
-      for (let i = 0; i < 20; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const spd = 2.5 + Math.random() * 10.5;
-        const col = colors[i % colors.length];
-        const isSmoke = i >= 13;
+      // Dynamic warm blast flash light illuminating water, sails, and island palms
+      explosionLight.position.set(x, y + 6.5, z);
+      explosionLight.intensity = huge ? 220 : 110;
+      explosionLightAge = 0;
+
+      // Punchy damped camera shake
+      camShake = Math.max(camShake, huge ? 1.0 : 0.45);
+
+      // 1. Blinding incandescent white-gold core dome + secondary orange fireball shell
+      const addCore = (col, s0, s1, life, yOff) => {
+        const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.96, depthWrite: false });
+        const mesh = new THREE.Mesh(coreGeo, mat);
+        mesh.position.set(x, y + yOff, z);
+        mesh.scale.setScalar(s0);
+        mesh.renderOrder = 9;
+        fxGroup.add(mesh);
+        fxList.push({ kind: "core", mesh, mat, scaleStart: s0, scaleEnd: s1, age: 0, life });
+      };
+      addCore("#fff9d6", 2.4 * m, 11.8 * m, 0.42, 1.4);
+      addCore("#ff7722", 2.0 * m, 15.2 * m, 0.68, 2.2);
+
+      // 2. Triple expanding shockwave rings (hot flash + fiery blast + ocean foam wave)
+      const addRing = (col, s0, s1, life, yPos, order) => {
+        const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(splashRingGeo, mat);
+        mesh.position.set(x, yPos, z);
+        mesh.renderOrder = order;
+        fxGroup.add(mesh);
+        fxList.push({ kind: "ring", mesh, mat, scaleStart: s0, scaleEnd: s1, age: 0, life });
+      };
+      addRing("#fff2b2", 1.8 * m, 22.0 * m, 0.45, Math.max(0.45, y), 9);
+      addRing("#ff842b", 2.2 * m, 34.0 * m, 0.80, Math.max(0.35, y), 8);
+      if (huge) {
+        addRing("#e8fbff", 3.6, 48.0, 1.45, 0.25, 7);
+      }
+
+      // 3. Massive billowing fireballs rising into the sky
+      const fireColors = ["#fff4b0", "#ffbd3b", "#ff7722", "#e6351c", "#ff9d2e"];
+      const fireCount = huge ? 26 : 14;
+      for (let i = 0; i < fireCount; i++) {
+        const a = (i / fireCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+        const spd = (3.5 + Math.random() * 14.5) * m;
+        const col = fireColors[i % fireColors.length];
         spawnFxPuff(
-          x + (Math.random() - 0.5) * 1.4,
-          y + 0.8 + Math.random() * 1.2,
-          z + (Math.random() - 0.5) * 1.4,
+          x + (Math.random() - 0.5) * 3.8 * m,
+          y + 0.8 + Math.random() * 2.6 * m,
+          z + (Math.random() - 0.5) * 3.8 * m,
           col,
-          isSmoke ? 1.1 : 0.75,
-          isSmoke ? 3.8 : 1.9,
-          Math.cos(a) * spd * (isSmoke ? 0.45 : 1.0),
-          (isSmoke ? 5.5 : 8.0) + Math.random() * 7.5,
-          Math.sin(a) * spd * (isSmoke ? 0.45 : 1.0),
-          isSmoke ? 1.55 : 0.75 + Math.random() * 0.35,
-          isSmoke ? -1.5 : 18.0
+          (1.8 + Math.random() * 1.4) * m,
+          (5.4 + Math.random() * 3.2) * m,
+          Math.cos(a) * spd,
+          (10.0 + Math.random() * 17.0) * m,
+          Math.sin(a) * spd,
+          (0.68 + Math.random() * 0.52) * (huge ? 1.1 : 0.85),
+          11.0
         );
+      }
+
+      // 4. Towering dark billowing smoke plume hanging over the wreck
+      const smokeColors = ["#2e2c2b", "#423e3b", "#57524e", "#222120"];
+      const smokeCount = huge ? 18 : 9;
+      for (let i = 0; i < smokeCount; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = (1.5 + Math.random() * 6.5) * m;
+        spawnFxPuff(
+          x + (Math.random() - 0.5) * 4.5 * m,
+          y + 2.2 + Math.random() * 3.5 * m,
+          z + (Math.random() - 0.5) * 4.5 * m,
+          smokeColors[i % smokeColors.length],
+          (2.4 + Math.random() * 1.4) * m,
+          (7.8 + Math.random() * 4.2) * m,
+          Math.cos(a) * spd,
+          (7.5 + Math.random() * 9.5) * m,
+          Math.sin(a) * spd,
+          (1.85 + Math.random() * 1.05) * (huge ? 1.05 : 0.8),
+          -1.8
+        );
+      }
+
+      // 5. High-arcing burning wood planks & glowing ember sparks raining back down
+      const debrisCount = huge ? 26 : 12;
+      for (let i = 0; i < debrisCount; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = (8.0 + Math.random() * 20.0) * m;
+        const isEmber = i % 2 === 0;
+        const mat = new THREE.MeshBasicMaterial({
+          color: isEmber ? (i % 4 === 0 ? "#fff099" : "#ff6b24") : (i % 3 === 0 ? "#2c1b10" : "#5e3b20"),
+          transparent: true,
+          opacity: 0.96,
+        });
+        const mesh = new THREE.Mesh(isEmber ? emberGeo : splinterGeo, mat);
+        mesh.position.set(x + (Math.random() - 0.5) * 2.5, y + 1.5 + Math.random() * 2.0, z + (Math.random() - 0.5) * 2.5);
+        mesh.rotation.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
+        const sc = (isEmber ? 1.15 : 0.9 + Math.random() * 0.7) * m;
+        mesh.scale.setScalar(sc);
+        fxGroup.add(mesh);
+        fxList.push({
+          kind: "debris",
+          mesh,
+          mat,
+          vx: Math.cos(a) * spd,
+          vy: (15.0 + Math.random() * 19.0) * m,
+          vz: Math.sin(a) * spd,
+          rx: (Math.random() - 0.5) * 14.0,
+          ry: (Math.random() - 0.5) * 14.0,
+          rz: (Math.random() - 0.5) * 14.0,
+          gravity: 26.0,
+          scaleStart: sc,
+          scaleEnd: sc * 0.5,
+          age: 0,
+          life: 1.25 + Math.random() * 0.85,
+        });
       }
     }
 
@@ -3339,7 +3448,7 @@
       spawnEnemyFleet();
       selectShip(alivePlayerShips()[0] || null);
       updateBattleHud();
-      showToast(`${enemies.length} enemy warships spotted! Tap ship to move or drag to shoot`);
+      showToast(`${enemies.length} enemy warships spotted! Tap water to move or pull back from ship to shoot`);
     }
 
     function rematchBattle() {
@@ -3556,20 +3665,28 @@
       if (selectedShip === ship) {
         selectShip(alivePlayerShips()[0] || null);
       }
-      spawnExplosion(ship.x, 1.5, ship.z);
+      spawnExplosion(ship.x, 2.2, ship.z, true);
       spawnWaterSplash(ship.x, ship.z, true);
-      showToast(ship.isEnemy ? "Direct hit! Enemy warship sinking!" : "Hit! One of your ships is sinking!");
+      // Secondary gunpowder-magazine cook-off blast
+      delayedBlasts.push({
+        x: ship.x + (Math.random() - 0.5) * 3.0,
+        y: 2.6,
+        z: ship.z + (Math.random() - 0.5) * 3.0,
+        huge: true,
+        delay: 0.26,
+      });
+      showToast(ship.isEnemy ? "BOOM! Direct hit — enemy warship sinking!" : "BOOM! One of your ships was hit!");
       updateBattleHud();
     }
 
-    function updateAimIndicator(ship, dirX, dirZ, shotDist) {
+    function updateAimIndicator(ship, dirX, dirZ, shotDist, pullDist, power) {
       aimGroup.visible = true;
       const startX = ship.x + dirX * 2.2;
       const startY = 2.1;
       const startZ = ship.z + dirZ * 2.2;
       const peakY = 4.8 + shotDist * 0.175;
 
-      // Only show the indicator up to AIM_INDICATOR_LEN (26 units) — past that is aiming guesswork!
+      // Only show the forward aiming indicator up to AIM_INDICATOR_LEN (26 units) — past that is aiming guesswork!
       const visLen = Math.min(shotDist * 0.65, AIM_INDICATOR_LEN);
       const minD = 4.2;
 
@@ -3588,6 +3705,20 @@
       const arrowD = Math.min(visLen * 0.62, 14.0);
       aimArrow.position.set(ship.x + dirX * arrowD, 0.45, ship.z + dirZ * arrowD);
       aimArrow.rotation.y = Math.atan2(dirX, dirZ);
+
+      // Update rear slingshot pull-back charge tether behind the ship
+      const clampedPull = Math.min(pullDist, 77.5);
+      const hx = ship.x - dirX * clampedPull;
+      const hz = ship.z - dirZ * clampedPull;
+      const lp = pullLineGeo.attributes.position;
+      lp.setXYZ(0, ship.x, 0.55, ship.z);
+      lp.setXYZ(1, hx, 0.55, hz);
+      lp.needsUpdate = true;
+      pullHandle.position.set(hx, 0.55, hz);
+      pullHandle.scale.setScalar(0.85 + power * 0.55);
+      const chargeCol = new THREE.Color().lerpColors(new THREE.Color("#ffe07d"), new THREE.Color("#ff4d2e"), power);
+      pullLineMat.color.copy(chargeCol);
+      pullHandleMat.color.copy(chargeCol);
     }
 
     function pickPlayerShip(clientX, clientY) {
@@ -3624,7 +3755,7 @@
     btnBattleMove.addEventListener("click", () => setBattleTool("move"));
     btnBattleShoot.addEventListener("click", () => {
       setBattleTool("shoot");
-      showToast("Drag from a ship toward target & release to fire");
+      showToast("Pull back from a ship to charge cannon & release to fire");
     });
     btnBattleOrbit.addEventListener("click", () => setBattleTool("orbit"));
     btnEndTurn.addEventListener("click", () => {
@@ -3775,8 +3906,9 @@
         if (input.movedDist > 8) {
           const pt = raycastWaterPlane(e.clientX, e.clientY);
           if (pt) {
-            const adx = pt.x - aimDrag.ship.x;
-            const adz = pt.z - aimDrag.ship.z;
+            // Inverted slingshot aim: pull back away from target to charge & aim forward
+            const adx = aimDrag.ship.x - pt.x;
+            const adz = aimDrag.ship.z - pt.z;
             const dragDist = Math.hypot(adx, adz);
             aimDrag.dragDist = dragDist;
             if (dragDist >= 5.5) {
@@ -3785,7 +3917,7 @@
               aimDrag.dirZ = adz / dragDist;
               const power = Math.max(0, Math.min(1, (dragDist - 5.5) / 72.0));
               aimDrag.shotDist = MIN_SHOT_RANGE + power * (MAX_SHOT_RANGE - MIN_SHOT_RANGE);
-              updateAimIndicator(aimDrag.ship, aimDrag.dirX, aimDrag.dirZ, aimDrag.shotDist);
+              updateAimIndicator(aimDrag.ship, aimDrag.dirX, aimDrag.dirZ, aimDrag.shotDist, dragDist, power);
             } else {
               aimDrag.active = false;
               aimGroup.visible = false;
@@ -3844,7 +3976,7 @@
               }
             }
           } else if (battleTool === "shoot") {
-            showToast("Drag from a ship toward target & release to fire");
+            showToast("Pull back from a ship to charge cannon & release to fire");
           }
         }
       }
@@ -4160,7 +4292,7 @@
           if (hitTarget) {
             sinkShip(hitTarget);
           } else if (hitLand) {
-            spawnExplosion(px, terrainH + 0.4, pz);
+            spawnExplosion(px, terrainH + 0.4, pz, false);
             showToast("Cannonball struck the island!");
           } else {
             spawnWaterSplash(px, pz, false);
@@ -4170,7 +4302,24 @@
         }
       }
 
-      // Animate particles, explosions, smoke, and water splashes
+      // Trigger delayed secondary magazine explosions
+      for (let i = delayedBlasts.length - 1; i >= 0; i--) {
+        const b = delayedBlasts[i];
+        b.delay -= dt;
+        if (b.delay <= 0) {
+          delayedBlasts.splice(i, 1);
+          spawnExplosion(b.x, b.y, b.z, b.huge);
+        }
+      }
+
+      // Decay dynamic explosion flash light
+      if (explosionLightAge < 1) {
+        explosionLightAge = Math.min(1, explosionLightAge + dt / 0.65);
+        explosionLight.intensity *= Math.max(0, 1 - dt * 5.2);
+        if (explosionLightAge >= 1) explosionLight.intensity = 0;
+      }
+
+      // Animate particles, explosions, core domes, tumbling debris, smoke, and water splashes
       for (let i = fxList.length - 1; i >= 0; i--) {
         const fx = fxList[i];
         fx.age += dt;
@@ -4179,6 +4328,22 @@
           const sc = fx.scaleStart + (fx.scaleEnd - fx.scaleStart) * (1 - (1 - u) * (1 - u));
           fx.mesh.scale.setScalar(sc);
           fx.mat.opacity = (1 - u) * 0.85;
+        } else if (fx.kind === "core") {
+          const easeOut = 1 - (1 - u) * (1 - u) * (1 - u);
+          const sc = fx.scaleStart + (fx.scaleEnd - fx.scaleStart) * easeOut;
+          fx.mesh.scale.setScalar(sc);
+          fx.mat.opacity = Math.pow(1 - u, 1.5) * 0.96;
+        } else if (fx.kind === "debris") {
+          fx.vy -= fx.gravity * dt;
+          fx.mesh.position.x += fx.vx * dt;
+          fx.mesh.position.y += fx.vy * dt;
+          fx.mesh.position.z += fx.vz * dt;
+          fx.mesh.rotation.x += fx.rx * dt;
+          fx.mesh.rotation.y += fx.ry * dt;
+          fx.mesh.rotation.z += fx.rz * dt;
+          const sc = fx.scaleStart + (fx.scaleEnd - fx.scaleStart) * u;
+          fx.mesh.scale.setScalar(sc);
+          fx.mat.opacity = (1 - u) * 0.96;
         } else {
           fx.vy -= fx.gravity * dt;
           fx.mesh.position.x += fx.vx * dt;
@@ -4195,7 +4360,23 @@
         }
       }
 
-      renderer.render(scene, camera);
+      // Apply damped camera shake on huge explosions without drifting camera orbit state
+      if (camShake > 0.005) {
+        const amp = camShake * camShake * Math.max(1.8, camState.distance * 0.016);
+        const sx = (Math.random() - 0.5) * 2 * amp;
+        const sy = (Math.random() - 0.5) * 1.4 * amp;
+        const sz = (Math.random() - 0.5) * 2 * amp;
+        camera.position.x += sx;
+        camera.position.y += sy;
+        camera.position.z += sz;
+        renderer.render(scene, camera);
+        camera.position.x -= sx;
+        camera.position.y -= sy;
+        camera.position.z -= sz;
+        camShake = Math.max(0, camShake - dt * 2.1);
+      } else {
+        renderer.render(scene, camera);
+      }
     }
 
     requestAnimationFrame(animate);
