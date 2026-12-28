@@ -296,9 +296,9 @@
     const btnReset = document.getElementById("btnReset");
 
     // --- World configuration ---
-    const WORLD_SIZE = 240;
+    const WORLD_SIZE = 560;
     const HALF_WORLD = WORLD_SIZE * 0.5;
-    const SEG = 180;
+    const SEG = 220;
     const GRID = SEG + 1;
     const WATER_LEVEL = 0.0;
     const MIN_HEIGHT = -7.0;
@@ -369,7 +369,7 @@
       target: new THREE.Vector3(0, 0, 0),
       distance: 105,
       minDist: 22,
-      maxDist: 280,
+      maxDist: 195,
       yaw: 0.42,
       pitch: 0.88, // radians above horizon (slightly tilted top-down default)
     };
@@ -377,7 +377,7 @@
     function updateCamera() {
       camState.distance = Math.max(camState.minDist, Math.min(camState.maxDist, camState.distance));
       camState.pitch = Math.max(0.24, Math.min(1.48, camState.pitch));
-      const halfPan = HALF_WORLD * 0.92;
+      const halfPan = HALF_WORLD * 0.46;
       camState.target.x = Math.max(-halfPan, Math.min(halfPan, camState.target.x));
       camState.target.z = Math.max(-halfPan, Math.min(halfPan, camState.target.z));
 
@@ -578,8 +578,8 @@
           col *= light;
 
           // Fade deep outer seabed edges seamlessly into deep ocean tint (eliminates visible rectangle)
-          float edgeDist = 120.0 - max(abs(vWorldPos.x), abs(vWorldPos.z));
-          float edgeFade = smoothstep(0.0, 26.0, edgeDist);
+          float edgeDist = 280.0 - max(abs(vWorldPos.x), abs(vWorldPos.z));
+          float edgeFade = smoothstep(0.0, 40.0, edgeDist);
           if (h < 0.0) {
             col = mix(vec3(0.02, 0.16, 0.31), col, edgeFade);
           }
@@ -1059,7 +1059,7 @@
     const zoneRings = [];
 
     // --- Automatic Tree Spawning & Subtle Wind Animation ---
-    const TREE_CELLS = 84;
+    const TREE_CELLS = 112;
     const trees = new Map();
     const treeGroup = new THREE.Group();
     scene.add(treeGroup);
