@@ -756,186 +756,120 @@
     waterMesh.renderOrder = 1;
     scene.add(waterMesh);
 
-    // --- Shared Upgraded 3D Geometries & Materials for Trees, Ports & Pirate Ships ---
-    const palmSegGeo1 = new THREE.CylinderGeometry(0.24, 0.34, 1.45, 7);
+    // --- Shared Randomized 3D Palm Tree Geometries & Material Palettes ---
+    const palmSegGeo1 = new THREE.CylinderGeometry(0.24, 0.35, 1.45, 7);
     palmSegGeo1.translate(0, 0.72, 0);
     const palmSegGeo2 = new THREE.CylinderGeometry(0.18, 0.24, 1.55, 7);
     palmSegGeo2.translate(0, 0.77, 0);
-    const palmSegGeo3 = new THREE.CylinderGeometry(0.13, 0.18, 1.45, 7);
+    const palmSegGeo3 = new THREE.CylinderGeometry(0.12, 0.18, 1.45, 7);
     palmSegGeo3.translate(0, 0.72, 0);
-    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: "#805936", roughness: 0.92, flatShading: true });
+
+    // 4 natural palm trunk bark tones
+    const palmTrunkMats = [
+      new THREE.MeshStandardMaterial({ color: "#805936", roughness: 0.92, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: "#966d46", roughness: 0.90, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: "#68472c", roughness: 0.94, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: "#8e7356", roughness: 0.91, flatShading: true }),
+    ];
 
     // Custom arched palm frond geometry that gracefully droops toward the tip
-    const palmFrondGeo = new THREE.PlaneGeometry(0.76, 3.1, 2, 5);
+    const palmFrondGeo = new THREE.PlaneGeometry(0.78, 3.15, 2, 5);
     palmFrondGeo.rotateX(-Math.PI / 2);
-    palmFrondGeo.translate(0, 0, 1.55);
+    palmFrondGeo.translate(0, 0, 1.57);
     {
       const pos = palmFrondGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const px = pos.getX(i);
         const pz = pos.getZ(i);
-        const t = Math.max(0, Math.min(1, pz / 3.1));
-        const widthFactor = Math.sin(t * Math.PI * 0.92) * (1.0 - t * 0.32);
-        const archY = Math.sin(t * Math.PI * 0.78) * 0.52 - t * t * 1.15;
+        const t = Math.max(0, Math.min(1, pz / 3.15));
+        const widthFactor = Math.sin(t * Math.PI * 0.92) * (1.0 - t * 0.30);
+        const archY = Math.sin(t * Math.PI * 0.78) * 0.54 - t * t * 1.18;
         const vFold = -Math.abs(px) * 0.22;
         pos.setX(i, px * widthFactor);
         pos.setY(i, archY + vFold);
       }
       palmFrondGeo.computeVertexNormals();
     }
-    const palmFrondMatA = new THREE.MeshStandardMaterial({ color: "#3d943c", roughness: 0.76, side: THREE.DoubleSide, flatShading: true });
-    const palmFrondMatB = new THREE.MeshStandardMaterial({ color: "#52ad42", roughness: 0.74, side: THREE.DoubleSide, flatShading: true });
+
+    // 6 varied tropical palm frond green shades for natural diversity
+    const palmFrondMats = [
+      new THREE.MeshStandardMaterial({ color: "#3d943c", roughness: 0.76, side: THREE.DoubleSide, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: "#52ad42", roughness: 0.74, side: THREE.DoubleSide, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: "#2d7835", roughness: 0.79, side: THREE.DoubleSide, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: "#68b544", roughness: 0.72, side: THREE.DoubleSide, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: "#246636", roughness: 0.80, side: THREE.DoubleSide, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: "#4d9139", roughness: 0.77, side: THREE.DoubleSide, flatShading: true }),
+    ];
+
     const coconutGeo = new THREE.SphereGeometry(0.20, 6, 5);
     const coconutMat = new THREE.MeshStandardMaterial({ color: "#54351c", roughness: 0.85 });
 
-    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.36, 2.5, 6);
-    trunkGeo.translate(0, 1.25, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: "#5e3e24", roughness: 0.95, flatShading: true });
-    const darkTrunkMat = new THREE.MeshStandardMaterial({ color: "#472f1d", roughness: 0.96, flatShading: true });
-
-    const leafGeo = new THREE.DodecahedronGeometry(1.35, 0);
-    const leafMatDark = new THREE.MeshStandardMaterial({ color: "#275e29", roughness: 0.90, flatShading: true });
-    const leafMatMid  = new THREE.MeshStandardMaterial({ color: "#3b8736", roughness: 0.86, flatShading: true });
-    const leafMatLit  = new THREE.MeshStandardMaterial({ color: "#52a341", roughness: 0.82, flatShading: true });
-
-    const jungleCanopyGeo = new THREE.DodecahedronGeometry(1.65, 0);
-    const jungleTrunkGeo = new THREE.CylinderGeometry(0.22, 0.48, 3.6, 7);
-    jungleTrunkGeo.translate(0, 1.8, 0);
-    const jungleBranchGeo = new THREE.CylinderGeometry(0.11, 0.20, 1.7, 5);
-    jungleBranchGeo.translate(0, 0.85, 0);
-
-    const jungleMatDark = new THREE.MeshStandardMaterial({ color: "#113b22", roughness: 0.90, flatShading: true });
-    const jungleMatMid  = new THREE.MeshStandardMaterial({ color: "#1f5e32", roughness: 0.87, flatShading: true });
-    const jungleMatLit  = new THREE.MeshStandardMaterial({ color: "#34853f", roughness: 0.83, flatShading: true });
-    const jungleMatDeep = new THREE.MeshStandardMaterial({ color: "#0d2e1b", roughness: 0.92, flatShading: true });
+    // Deterministic sub-random helper from seed so each palm looks distinct yet stable
+    function prand(seed, salt) {
+      const s = Math.sin(seed * 91.345 + salt * 47.123) * 43758.5453;
+      return s - Math.floor(s);
+    }
 
     function createPalmMesh(seed) {
       const root = new THREE.Group();
-      const curveDir = (seed - 0.5) * 0.24;
+      const trunkMat = palmTrunkMats[Math.floor(prand(seed, 1) * palmTrunkMats.length)];
+      const matIdxA = Math.floor(prand(seed, 2) * palmFrondMats.length);
+      let matIdxB = Math.floor(prand(seed, 3) * palmFrondMats.length);
+      if (matIdxB === matIdxA) matIdxB = (matIdxA + 1) % palmFrondMats.length;
+      const frondMatA = palmFrondMats[matIdxA];
+      const frondMatB = palmFrondMats[matIdxB];
 
-      const s1 = new THREE.Mesh(palmSegGeo1, palmTrunkMat);
-      s1.rotation.z = curveDir * 0.8;
+      // Randomized curve, lean, height stretch, and trunk thickness
+      const curveZ = (prand(seed, 4) - 0.5) * 0.34;
+      const curveX = (prand(seed, 5) - 0.5) * 0.22;
+      const heightStretch = 0.76 + prand(seed, 6) * 0.72;
+      const thickness = 0.82 + prand(seed, 7) * 0.42;
+
+      const s1 = new THREE.Mesh(palmSegGeo1, trunkMat);
+      s1.scale.set(thickness, heightStretch, thickness);
+      s1.rotation.z = curveZ * 0.75;
+      s1.rotation.x = curveX * 0.65;
       root.add(s1);
 
-      const s2 = new THREE.Mesh(palmSegGeo2, palmTrunkMat);
+      const s2 = new THREE.Mesh(palmSegGeo2, trunkMat);
       s2.position.y = 1.38;
-      s2.rotation.z = curveDir * 0.95;
-      s2.rotation.x = 0.08;
+      s2.rotation.z = curveZ * 0.95;
+      s2.rotation.x = curveX * 0.85;
       s1.add(s2);
 
-      const s3 = new THREE.Mesh(palmSegGeo3, palmTrunkMat);
+      const s3 = new THREE.Mesh(palmSegGeo3, trunkMat);
       s3.position.y = 1.48;
-      s3.rotation.z = curveDir * 0.85;
-      s3.rotation.x = 0.06;
+      s3.rotation.z = curveZ * 0.80;
+      s3.rotation.x = curveX * 0.70;
       s2.add(s3);
 
       const crown = new THREE.Group();
       crown.position.set(0, 1.42, 0);
-      const fronds = 8 + (seed > 0.55 ? 1 : 0);
+      // Undo trunk vertical stretch inside crown so fronds stay naturally proportioned
+      const crownScale = (0.84 + prand(seed, 8) * 0.46) / thickness;
+      crown.scale.set(crownScale, (0.84 + prand(seed, 8) * 0.46) / heightStretch, crownScale);
+
+      const fronds = 6 + Math.floor(prand(seed, 9) * 5); // 6 to 10 fronds
+      const droopBase = -0.24 + prand(seed, 10) * 0.22;
       for (let i = 0; i < fronds; i++) {
-        const f = new THREE.Mesh(palmFrondGeo, i % 2 === 0 ? palmFrondMatA : palmFrondMatB);
-        f.rotation.y = (i / fronds) * Math.PI * 2 + seed * 6.28;
-        f.rotation.x = -0.18 + (i % 3) * 0.16;
-        const lenScale = 0.88 + ((i * 37) % 10) * 0.025;
-        f.scale.set(1.0, 1.0, lenScale);
+        const useA = i % 2 === 0;
+        const f = new THREE.Mesh(palmFrondGeo, useA ? frondMatA : frondMatB);
+        f.rotation.y = (i / fronds) * Math.PI * 2 + (prand(seed, 20 + i) - 0.5) * 0.28;
+        f.rotation.x = droopBase + (i % 3) * 0.16 + (prand(seed, 40 + i) - 0.5) * 0.08;
+        const lenScale = 0.82 + prand(seed, 60 + i) * 0.36;
+        const widScale = 0.86 + prand(seed, 80 + i) * 0.30;
+        f.scale.set(widScale, 1.0, lenScale);
         crown.add(f);
       }
-      for (let i = 0; i < 3; i++) {
+
+      const coconutCount = Math.floor(prand(seed, 11) * 4); // 0 to 3 coconuts
+      for (let i = 0; i < coconutCount; i++) {
         const c = new THREE.Mesh(coconutGeo, coconutMat);
-        const a = (i / 3) * Math.PI * 2 + seed;
-        c.position.set(Math.cos(a) * 0.26, -0.22, Math.sin(a) * 0.26);
+        const a = (i / Math.max(1, coconutCount)) * Math.PI * 2 + seed * 4.0;
+        c.position.set(Math.cos(a) * 0.25, -0.22, Math.sin(a) * 0.25);
         crown.add(c);
       }
       s3.add(crown);
-      root.userData.crown = crown;
-      return root;
-    }
-
-    function createLeafTreeMesh(seed) {
-      const root = new THREE.Group();
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.scale.set(1.0, 0.92 + seed * 0.35, 1.0);
-      root.add(trunk);
-
-      const crown = new THREE.Group();
-      crown.position.set(0, 2.35 + seed * 0.45, 0);
-
-      // Shaded lower base lobe
-      const base = new THREE.Mesh(leafGeo, leafMatDark);
-      base.scale.set(1.22, 0.68, 1.18);
-      base.position.set(0, -0.15, 0);
-      base.rotation.set(seed * 2.1, seed * 4.3, 0);
-      crown.add(base);
-
-      // Surrounding lush tropical lobes
-      for (let i = 0; i < 3; i++) {
-        const a = seed * 6.28 + (i / 3) * Math.PI * 2;
-        const lobe = new THREE.Mesh(leafGeo, i === 0 ? leafMatLit : leafMatMid);
-        lobe.scale.set(0.82, 0.62, 0.82);
-        lobe.position.set(Math.cos(a) * 0.82, 0.22 + (i % 2) * 0.22, Math.sin(a) * 0.82);
-        lobe.rotation.set(i * 1.1, a, 0.3);
-        crown.add(lobe);
-      }
-
-      // Sunlit crown peak
-      const top = new THREE.Mesh(leafGeo, leafMatLit);
-      top.scale.set(0.74, 0.54, 0.74);
-      top.position.set(-0.20, 0.80, -0.16);
-      top.rotation.set(0.4, seed * 5.0, 0.2);
-      crown.add(top);
-
-      root.add(crown);
-      root.userData.crown = crown;
-      return root;
-    }
-
-    function createJungleTreeMesh(isDeep, seed = 0.5) {
-      const root = new THREE.Group();
-      const trunk = new THREE.Mesh(jungleTrunkGeo, darkTrunkMat);
-      const hScale = isDeep ? 1.15 + seed * 0.32 : 0.96 + seed * 0.26;
-      trunk.scale.set(isDeep ? 1.12 : 1.0, hScale, isDeep ? 1.12 : 1.0);
-      root.add(trunk);
-
-      // Subtle splayed tropical branches
-      for (let i = 0; i < 2; i++) {
-        const br = new THREE.Mesh(jungleBranchGeo, darkTrunkMat);
-        const a = seed * 6.28 + i * Math.PI + 0.4;
-        br.position.set(0, 2.3 * hScale, 0);
-        br.rotation.z = Math.cos(a) * 0.62;
-        br.rotation.x = Math.sin(a) * 0.62;
-        root.add(br);
-      }
-
-      // Broad layered rainforest umbrella canopy
-      const crown = new THREE.Group();
-      crown.position.set(0, 3.35 * hScale, 0);
-
-      const mDark = isDeep ? jungleMatDeep : jungleMatDark;
-      const mMid = isDeep ? jungleMatDark : jungleMatMid;
-      const mLit = isDeep ? jungleMatMid : jungleMatLit;
-
-      const base = new THREE.Mesh(jungleCanopyGeo, mDark);
-      base.scale.set(1.45, 0.44, 1.42);
-      base.position.y = -0.18;
-      base.rotation.y = seed * 5.0;
-      crown.add(base);
-
-      for (let i = 0; i < 4; i++) {
-        const a = seed * 6.28 + (i / 4) * Math.PI * 2;
-        const lobe = new THREE.Mesh(jungleCanopyGeo, i % 2 === 0 ? mMid : mLit);
-        lobe.scale.set(0.88, 0.42, 0.88);
-        lobe.position.set(Math.cos(a) * 1.15, 0.26 + (i % 2) * 0.20, Math.sin(a) * 1.15);
-        lobe.rotation.set(0.15, a, 0.12);
-        crown.add(lobe);
-      }
-
-      const cap = new THREE.Mesh(jungleCanopyGeo, mLit);
-      cap.scale.set(0.95, 0.40, 0.92);
-      cap.position.set(-0.22, 0.72, -0.15);
-      cap.rotation.y = seed * 3.1;
-      crown.add(cap);
-
-      root.add(crown);
       root.userData.crown = crown;
       return root;
     }
@@ -1136,7 +1070,7 @@
             x,
             z,
             seed: hash2(cx * 3 + 7, cz * 5 + 13),
-            scaleBase: 0.80 + hash2(cx + 29, cz + 11) * 0.54,
+            scaleBase: 0.68 + hash2(cx + 29, cz + 11) * 0.80,
             chance: hash2(cx + 61, cz + 73),
           };
         }
@@ -1173,10 +1107,10 @@
       );
       if (minN < 0.15) return null;
 
-      if (h < 3.4) return slot.chance < 0.68 ? "palm" : null;
-      if (h < 9.6) return slot.chance < 0.72 ? (slot.seed > 0.80 ? "palm" : "leaf") : null;
-      if (h < 13.2) return slot.chance < 0.96 ? (slot.seed > 0.86 ? "palm" : slot.seed > 0.34 ? "jungle" : "leaf") : null;
-      return slot.chance < 0.99 ? (slot.seed > 0.90 ? "palm" : "deepJungle") : null;
+      if (h < 3.4) return slot.chance < 0.34 ? "palm" : null;
+      if (h < 7.2) return slot.chance < 0.60 ? "palm" : null;
+      if (h < 11.2) return slot.chance < 0.85 ? "palm" : null;
+      return slot.chance < 0.99 ? "palm" : null;
     }
 
     // --- Scattered 3D Boulders & Rocks (never on sand: h >= 3.8) ---
@@ -1251,14 +1185,15 @@
       }
     }
 
-    function hasSpaceForTree(slot, kind) {
-      const minDist = kind === "palm"
-        ? 4.9
-        : kind === "leaf"
-          ? 3.1
-          : kind === "jungle"
-            ? 2.3
-            : 1.9;
+    function hasSpaceForTree(slot) {
+      const h = sampleHeight(slot.x, slot.z);
+      const minDist = h < 3.4
+        ? 6.8
+        : h < 7.2
+          ? 4.6
+          : h < 11.2
+            ? 3.2
+            : 2.2;
       const minSq = minDist * minDist;
       for (let cz = Math.max(0, slot.cz - 2); cz <= Math.min(TREE_CELLS - 1, slot.cz + 2); cz++) {
         for (let cx = Math.max(0, slot.cx - 2); cx <= Math.min(TREE_CELLS - 1, slot.cx + 2); cx++) {
@@ -1273,10 +1208,8 @@
       return true;
     }
 
-    function buildTreeMesh(kind, seed) {
-      if (kind === "palm") return createPalmMesh(seed);
-      if (kind === "leaf") return createLeafTreeMesh(seed);
-      return createJungleTreeMesh(kind === "deepJungle", seed);
+    function buildTreeMesh(_kind, seed) {
+      return createPalmMesh(seed);
     }
 
     function updateTreesNear(wx, wz, radius) {
