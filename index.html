@@ -756,55 +756,99 @@
     waterMesh.renderOrder = 1;
     scene.add(waterMesh);
 
-    // --- Shared Low-Poly 3D Geometries & Materials for Trees, Ports & Pirate Ships ---
-    const palmTrunkGeo = new THREE.CylinderGeometry(0.16, 0.30, 3.6, 6);
-    palmTrunkGeo.translate(0, 1.8, 0);
-    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: "#7a5332", roughness: 0.92 });
-    const palmFrondGeo = new THREE.ConeGeometry(0.46, 2.6, 4);
-    palmFrondGeo.rotateX(Math.PI * 0.48);
-    palmFrondGeo.scale(1.0, 0.28, 1.0);
-    palmFrondGeo.translate(0, 0, 1.25);
-    const palmFrondMat = new THREE.MeshStandardMaterial({ color: "#3b8c3b", roughness: 0.78 });
-    const coconutGeo = new THREE.SphereGeometry(0.19, 6, 5);
+    // --- Shared Upgraded 3D Geometries & Materials for Trees, Ports & Pirate Ships ---
+    const palmSegGeo1 = new THREE.CylinderGeometry(0.24, 0.34, 1.45, 7);
+    palmSegGeo1.translate(0, 0.72, 0);
+    const palmSegGeo2 = new THREE.CylinderGeometry(0.18, 0.24, 1.55, 7);
+    palmSegGeo2.translate(0, 0.77, 0);
+    const palmSegGeo3 = new THREE.CylinderGeometry(0.13, 0.18, 1.45, 7);
+    palmSegGeo3.translate(0, 0.72, 0);
+    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: "#805936", roughness: 0.92, flatShading: true });
+
+    // Custom arched palm frond geometry that gracefully droops toward the tip
+    const palmFrondGeo = new THREE.PlaneGeometry(0.76, 3.1, 2, 5);
+    palmFrondGeo.rotateX(-Math.PI / 2);
+    palmFrondGeo.translate(0, 0, 1.55);
+    {
+      const pos = palmFrondGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i);
+        const pz = pos.getZ(i);
+        const t = Math.max(0, Math.min(1, pz / 3.1));
+        const widthFactor = Math.sin(t * Math.PI * 0.92) * (1.0 - t * 0.32);
+        const archY = Math.sin(t * Math.PI * 0.78) * 0.52 - t * t * 1.15;
+        const vFold = -Math.abs(px) * 0.22;
+        pos.setX(i, px * widthFactor);
+        pos.setY(i, archY + vFold);
+      }
+      palmFrondGeo.computeVertexNormals();
+    }
+    const palmFrondMatA = new THREE.MeshStandardMaterial({ color: "#3d943c", roughness: 0.76, side: THREE.DoubleSide, flatShading: true });
+    const palmFrondMatB = new THREE.MeshStandardMaterial({ color: "#52ad42", roughness: 0.74, side: THREE.DoubleSide, flatShading: true });
+    const coconutGeo = new THREE.SphereGeometry(0.20, 6, 5);
     const coconutMat = new THREE.MeshStandardMaterial({ color: "#54351c", roughness: 0.85 });
 
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.2, 6);
-    trunkGeo.translate(0, 1.1, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: "#5e3e24", roughness: 0.95 });
+    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.36, 2.5, 6);
+    trunkGeo.translate(0, 1.25, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: "#5e3e24", roughness: 0.95, flatShading: true });
+    const darkTrunkMat = new THREE.MeshStandardMaterial({ color: "#472f1d", roughness: 0.96, flatShading: true });
 
-    const leafGeo = new THREE.IcosahedronGeometry(1.55, 0);
-    const leafMat1 = new THREE.MeshStandardMaterial({ color: "#3d8735", roughness: 0.88, flatShading: true });
-    const leafMat2 = new THREE.MeshStandardMaterial({ color: "#2d6b2d", roughness: 0.88, flatShading: true });
+    const leafGeo = new THREE.DodecahedronGeometry(1.35, 0);
+    const leafMatDark = new THREE.MeshStandardMaterial({ color: "#275e29", roughness: 0.90, flatShading: true });
+    const leafMatMid  = new THREE.MeshStandardMaterial({ color: "#3b8736", roughness: 0.86, flatShading: true });
+    const leafMatLit  = new THREE.MeshStandardMaterial({ color: "#52a341", roughness: 0.82, flatShading: true });
 
-    const pineConeGeo1 = new THREE.ConeGeometry(1.65, 2.6, 7);
-    const pineConeGeo2 = new THREE.ConeGeometry(1.22, 2.3, 7);
-    const pineConeGeo3 = new THREE.ConeGeometry(0.80, 1.9, 6);
-    const pineMat = new THREE.MeshStandardMaterial({ color: "#1d522c", roughness: 0.9, flatShading: true });
-    const deepPineMat = new THREE.MeshStandardMaterial({ color: "#103320", roughness: 0.92, flatShading: true });
+    const pineConeGeo1 = new THREE.ConeGeometry(1.95, 2.3, 7);
+    const pineConeGeo2 = new THREE.ConeGeometry(1.55, 2.2, 7);
+    const pineConeGeo3 = new THREE.ConeGeometry(1.12, 2.0, 7);
+    const pineConeGeo4 = new THREE.ConeGeometry(0.68, 1.75, 6);
+
+    const pineMat1 = new THREE.MeshStandardMaterial({ color: "#154022", roughness: 0.92, flatShading: true });
+    const pineMat2 = new THREE.MeshStandardMaterial({ color: "#1f592e", roughness: 0.89, flatShading: true });
+    const pineMat3 = new THREE.MeshStandardMaterial({ color: "#2d753b", roughness: 0.86, flatShading: true });
+
+    const deepPineMat1 = new THREE.MeshStandardMaterial({ color: "#0b2617", roughness: 0.94, flatShading: true });
+    const deepPineMat2 = new THREE.MeshStandardMaterial({ color: "#123b24", roughness: 0.91, flatShading: true });
+    const deepPineMat3 = new THREE.MeshStandardMaterial({ color: "#1c5433", roughness: 0.88, flatShading: true });
 
     function createPalmMesh(seed) {
       const root = new THREE.Group();
-      const trunk = new THREE.Mesh(palmTrunkGeo, palmTrunkMat);
-      trunk.rotation.z = (seed - 0.5) * 0.24;
-      trunk.rotation.x = ((seed * 3.7) % 1 - 0.5) * 0.16;
-      root.add(trunk);
+      const curveDir = (seed - 0.5) * 0.24;
+
+      const s1 = new THREE.Mesh(palmSegGeo1, palmTrunkMat);
+      s1.rotation.z = curveDir * 0.8;
+      root.add(s1);
+
+      const s2 = new THREE.Mesh(palmSegGeo2, palmTrunkMat);
+      s2.position.y = 1.38;
+      s2.rotation.z = curveDir * 0.95;
+      s2.rotation.x = 0.08;
+      s1.add(s2);
+
+      const s3 = new THREE.Mesh(palmSegGeo3, palmTrunkMat);
+      s3.position.y = 1.48;
+      s3.rotation.z = curveDir * 0.85;
+      s3.rotation.x = 0.06;
+      s2.add(s3);
 
       const crown = new THREE.Group();
-      crown.position.set(0, 3.55, 0);
-      const fronds = 6 + (seed > 0.5 ? 1 : 0);
+      crown.position.set(0, 1.42, 0);
+      const fronds = 8 + (seed > 0.55 ? 1 : 0);
       for (let i = 0; i < fronds; i++) {
-        const f = new THREE.Mesh(palmFrondGeo, palmFrondMat);
+        const f = new THREE.Mesh(palmFrondGeo, i % 2 === 0 ? palmFrondMatA : palmFrondMatB);
         f.rotation.y = (i / fronds) * Math.PI * 2 + seed * 6.28;
-        f.rotation.x = 0.22 + (i % 2) * 0.18;
+        f.rotation.x = -0.18 + (i % 3) * 0.16;
+        const lenScale = 0.88 + ((i * 37) % 10) * 0.025;
+        f.scale.set(1.0, 1.0, lenScale);
         crown.add(f);
       }
       for (let i = 0; i < 3; i++) {
         const c = new THREE.Mesh(coconutGeo, coconutMat);
-        const a = (i / 3) * Math.PI * 2;
-        c.position.set(Math.cos(a) * 0.24, -0.15, Math.sin(a) * 0.24);
+        const a = (i / 3) * Math.PI * 2 + seed;
+        c.position.set(Math.cos(a) * 0.26, -0.22, Math.sin(a) * 0.26);
         crown.add(c);
       }
-      trunk.add(crown);
+      s3.add(crown);
       root.userData.crown = crown;
       return root;
     }
@@ -812,35 +856,74 @@
     function createLeafTreeMesh(seed) {
       const root = new THREE.Group();
       const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.scale.set(1.0, 0.92 + seed * 0.35, 1.0);
       root.add(trunk);
+
       const crown = new THREE.Group();
-      crown.position.set(0, 2.55, 0);
-      const m1 = new THREE.Mesh(leafGeo, seed > 0.5 ? leafMat1 : leafMat2);
-      m1.scale.set(1.0, 0.88, 1.0);
-      m1.rotation.set(seed * 3, seed * 5, 0);
-      crown.add(m1);
-      const m2 = new THREE.Mesh(leafGeo, leafMat1);
-      m2.scale.set(0.68, 0.65, 0.68);
-      m2.position.set(0.75, 0.35, 0.35);
-      crown.add(m2);
+      crown.position.set(0, 2.35 + seed * 0.45, 0);
+
+      // Shaded lower base lobe
+      const base = new THREE.Mesh(leafGeo, leafMatDark);
+      base.scale.set(1.18, 0.72, 1.15);
+      base.position.set(0, -0.15, 0);
+      base.rotation.set(seed * 2.1, seed * 4.3, 0);
+      crown.add(base);
+
+      // Surrounding mid-green puffy lobes
+      for (let i = 0; i < 3; i++) {
+        const a = seed * 6.28 + (i / 3) * Math.PI * 2;
+        const lobe = new THREE.Mesh(leafGeo, i === 0 ? leafMatLit : leafMatMid);
+        lobe.scale.set(0.76, 0.68, 0.76);
+        lobe.position.set(Math.cos(a) * 0.78, 0.25 + (i % 2) * 0.25, Math.sin(a) * 0.78);
+        lobe.rotation.set(i * 1.1, a, 0.3);
+        crown.add(lobe);
+      }
+
+      // Sunlit crown peak
+      const top = new THREE.Mesh(leafGeo, leafMatLit);
+      top.scale.set(0.68, 0.62, 0.68);
+      top.position.set(-0.22, 0.88, -0.18);
+      top.rotation.set(0.4, seed * 5.0, 0.2);
+      crown.add(top);
+
       root.add(crown);
       root.userData.crown = crown;
       return root;
     }
 
-    function createPineMesh(isDeep) {
+    function createPineMesh(isDeep, seed = 0.5) {
       const root = new THREE.Group();
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.scale.set(0.9, 1.15, 0.9);
+      const trunk = new THREE.Mesh(trunkGeo, darkTrunkMat);
+      trunk.scale.set(0.85, 1.25 + seed * 0.3, 0.85);
       root.add(trunk);
-      const mat = isDeep ? deepPineMat : pineMat;
-      const c1 = new THREE.Mesh(pineConeGeo1, mat);
-      c1.position.y = 2.6;
-      const c2 = new THREE.Mesh(pineConeGeo2, mat);
-      c2.position.y = 4.1;
-      const c3 = new THREE.Mesh(pineConeGeo3, mat);
-      c3.position.y = 5.4;
-      root.add(c1, c2, c3);
+
+      const crown = new THREE.Group();
+      const m1 = isDeep ? deepPineMat1 : pineMat1;
+      const m2 = isDeep ? deepPineMat2 : pineMat2;
+      const m3 = isDeep ? deepPineMat3 : pineMat3;
+
+      const c1 = new THREE.Mesh(pineConeGeo1, m1);
+      c1.position.y = 2.35;
+      c1.rotation.y = seed * 4.2;
+
+      const c2 = new THREE.Mesh(pineConeGeo2, m1);
+      c2.position.y = 3.55;
+      c2.rotation.y = seed * 4.2 + 0.55;
+
+      const c3 = new THREE.Mesh(pineConeGeo3, m2);
+      c3.position.y = 4.65;
+      c3.rotation.y = seed * 4.2 + 1.15;
+
+      const c4 = new THREE.Mesh(pineConeGeo4, m3);
+      c4.position.y = 5.65;
+      c4.rotation.y = seed * 4.2 + 1.7;
+
+      crown.add(c1, c2, c3, c4);
+      if (isDeep) {
+        crown.scale.set(1.06, 1.18, 1.06);
+      }
+      root.add(crown);
+      root.userData.crown = crown;
       return root;
     }
 
@@ -976,7 +1059,7 @@
     const zoneRings = [];
 
     // --- Automatic Tree Spawning & Subtle Wind Animation ---
-    const TREE_CELLS = 54;
+    const TREE_CELLS = 84;
     const trees = new Map();
     const treeGroup = new THREE.Group();
     scene.add(treeGroup);
@@ -1002,7 +1085,7 @@
             x,
             z,
             seed: hash2(cx * 3 + 7, cz * 5 + 13),
-            scaleBase: 0.78 + hash2(cx + 29, cz + 11) * 0.45,
+            scaleBase: 0.80 + hash2(cx + 29, cz + 11) * 0.54,
             chance: hash2(cx + 61, cz + 73),
           };
         }
@@ -1039,14 +1122,20 @@
       );
       if (minN < 0.15) return null;
 
-      if (h < 2.8) return slot.chance < 0.62 ? "palm" : null;
-      if (h < 5.6) return slot.chance < 0.55 ? "leaf" : null;
-      if (h < 10.6) return slot.chance < 0.86 ? (slot.seed > 0.45 ? "leaf" : "pine") : null;
-      return slot.chance < 0.94 ? "deepPine" : null;
+      if (h < 3.2) return slot.chance < 0.65 ? "palm" : null;
+      if (h < 6.4) return slot.chance < 0.72 ? "leaf" : null;
+      if (h < 10.8) return slot.chance < 0.96 ? (slot.seed > 0.42 ? "pine" : "leaf") : null;
+      return slot.chance < 0.99 ? "deepPine" : null;
     }
 
     function hasSpaceForTree(slot, kind) {
-      const minDist = kind === "palm" ? 6.2 : 4.2;
+      const minDist = kind === "palm"
+        ? 5.2
+        : kind === "leaf"
+          ? 3.3
+          : kind === "pine"
+            ? 2.4
+            : 1.9;
       const minSq = minDist * minDist;
       for (let cz = Math.max(0, slot.cz - 2); cz <= Math.min(TREE_CELLS - 1, slot.cz + 2); cz++) {
         for (let cx = Math.max(0, slot.cx - 2); cx <= Math.min(TREE_CELLS - 1, slot.cx + 2); cx++) {
@@ -1081,7 +1170,7 @@
                 ? createPalmMesh(slot.seed)
                 : kind === "leaf"
                   ? createLeafTreeMesh(slot.seed)
-                  : createPineMesh(kind === "deepPine");
+                  : createPineMesh(kind === "deepPine", slot.seed);
               mesh.position.set(slot.x, h - 0.15, slot.z);
               mesh.rotation.y = slot.seed * Math.PI * 2;
               mesh.scale.setScalar(0.01);
@@ -1102,7 +1191,7 @@
                   ? createPalmMesh(slot.seed)
                   : kind === "leaf"
                     ? createLeafTreeMesh(slot.seed)
-                    : createPineMesh(kind === "deepPine");
+                    : createPineMesh(kind === "deepPine", slot.seed);
                 nextMesh.position.set(slot.x, h - 0.15, slot.z);
                 nextMesh.rotation.y = slot.seed * Math.PI * 2;
                 nextMesh.scale.setScalar(Math.max(0.05, existing.scale));
