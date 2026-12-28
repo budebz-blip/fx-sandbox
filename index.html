@@ -962,62 +962,316 @@
       return g;
     }
 
+    // Shared custom Jolly Roger canvas texture for pirate flags
+    const jollyTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 80;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#151210";
+      ctx.fillRect(0, 0, c.width, c.height);
+      // Crossbones
+      ctx.strokeStyle = "#f2eee6";
+      ctx.lineWidth = 7;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(40, 22);
+      ctx.lineTo(88, 60);
+      ctx.moveTo(88, 22);
+      ctx.lineTo(40, 60);
+      ctx.stroke();
+      // Skull
+      ctx.fillStyle = "#f5f1ea";
+      ctx.beginPath();
+      ctx.arc(64, 34, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(55, 42, 18, 12);
+      // Eyes & nose
+      ctx.fillStyle = "#151210";
+      ctx.beginPath();
+      ctx.arc(58, 34, 3.6, 0, Math.PI * 2);
+      ctx.arc(70, 34, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(64, 39);
+      ctx.lineTo(61, 44);
+      ctx.lineTo(67, 44);
+      ctx.closePath();
+      ctx.fill();
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    })();
+
     function createPirateShipMesh() {
       const g = new THREE.Group();
-      const hullMat = new THREE.MeshStandardMaterial({ color: "#3c2618", roughness: 0.88, flatShading: true });
-      const deckMat = new THREE.MeshStandardMaterial({ color: "#7d5330", roughness: 0.9 });
-      const mastMat = new THREE.MeshStandardMaterial({ color: "#2d1a0e", roughness: 0.92 });
-      const sailMat = new THREE.MeshStandardMaterial({ color: "#f2eadb", roughness: 0.82, side: THREE.DoubleSide });
-      const flagMat = new THREE.MeshStandardMaterial({ color: "#171412", roughness: 0.9, side: THREE.DoubleSide });
 
-      // Curved hull
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 6.2), hullMat);
-      hull.position.set(0, 0.35, 0);
+      const hullMat = new THREE.MeshStandardMaterial({ color: "#3d2415", roughness: 0.86, flatShading: true });
+      const trimMat = new THREE.MeshStandardMaterial({ color: "#6b4123", roughness: 0.82, flatShading: true });
+      const goldMat = new THREE.MeshStandardMaterial({ color: "#d4a446", roughness: 0.42, metalness: 0.55 });
+      const deckMat = new THREE.MeshStandardMaterial({ color: "#8c5f38", roughness: 0.88, flatShading: true });
+      const mastMat = new THREE.MeshStandardMaterial({ color: "#2d1a0e", roughness: 0.90 });
+      const ironMat = new THREE.MeshStandardMaterial({ color: "#26282a", roughness: 0.55, metalness: 0.65 });
+      const sailMat = new THREE.MeshStandardMaterial({ color: "#f3eadb", roughness: 0.82, side: THREE.DoubleSide });
+      const sailShadeMat = new THREE.MeshStandardMaterial({ color: "#e6dac6", roughness: 0.84, side: THREE.DoubleSide });
+      const winMat = new THREE.MeshStandardMaterial({ color: "#ffd98a", emissive: "#e8a53a", emissiveIntensity: 0.85, roughness: 0.3 });
+      const flagMat = new THREE.MeshStandardMaterial({ map: jollyTex, roughness: 0.9, side: THREE.DoubleSide });
+      const pennantMat = new THREE.MeshStandardMaterial({ color: "#a82d2d", roughness: 0.85, side: THREE.DoubleSide });
+      const ropeMat = new THREE.LineBasicMaterial({ color: "#3b2c1e", transparent: true, opacity: 0.72 });
+
+      // Subtle translucent water wake halo around hull
+      const wakeGeo = new THREE.RingGeometry(2.35, 2.95, 28);
+      wakeGeo.rotateX(-Math.PI / 2);
+      wakeGeo.scale(0.82, 1.0, 1.95);
+      const wakeMat = new THREE.MeshBasicMaterial({ color: "#d8f5ff", transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+      const wake = new THREE.Mesh(wakeGeo, wakeMat);
+      wake.position.set(0, 0.08, 0.15);
+      g.add(wake);
+
+      // Sculpted ship hull footprint (pointed bow at +Z, squared stern at -Z)
+      const hullShape = new THREE.Shape();
+      hullShape.moveTo(0, 5.4);
+      hullShape.quadraticCurveTo(2.15, 3.3, 1.95, 0.4);
+      hullShape.quadraticCurveTo(1.85, -2.5, 1.48, -4.3);
+      hullShape.lineTo(-1.48, -4.3);
+      hullShape.quadraticCurveTo(-1.85, -2.5, -1.95, 0.4);
+      hullShape.quadraticCurveTo(-2.15, 3.3, 0, 5.4);
+
+      const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+        depth: 1.65,
+        bevelEnabled: true,
+        bevelThickness: 0.22,
+        bevelSize: 0.14,
+        bevelSegments: 2,
+      });
+      hullGeo.rotateX(-Math.PI / 2);
+      // Taper bottom slightly inward for authentic boat hull curvature
+      const hp = hullGeo.attributes.position;
+      for (let i = 0; i < hp.count; i++) {
+        const py = hp.getY(i);
+        const taper = py < 0.8 ? 0.74 + (py / 0.8) * 0.26 : 1.0;
+        hp.setX(i, hp.getX(i) * taper);
+        // Subtle sheer upward curve at bow & stern
+        const pz = hp.getZ(i);
+        const sheer = (pz * pz) * 0.016;
+        hp.setY(i, py + (py > 0.9 ? sheer : sheer * 0.25));
+      }
+      hullGeo.computeVertexNormals();
+      const hull = new THREE.Mesh(hullGeo, hullMat);
+      hull.position.set(0, -0.55, 0);
       g.add(hull);
 
-      const bow = new THREE.Mesh(new THREE.ConeGeometry(1.98, 2.6, 4), hullMat);
-      bow.rotation.x = Math.PI * 0.5;
-      bow.rotation.z = Math.PI * 0.25;
-      bow.scale.set(1.0, 1.0, 0.5);
-      bow.position.set(0, 0.35, 4.1);
-      g.add(bow);
+      // Warm oak trim belt along the outer hull waist
+      const trimGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.22, bevelEnabled: false });
+      trimGeo.rotateX(-Math.PI / 2);
+      const trim = new THREE.Mesh(trimGeo, trimMat);
+      trim.scale.set(1.03, 1.0, 1.01);
+      trim.position.set(0, 1.06, 0);
+      g.add(trim);
 
-      const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 3.2, 6), mastMat);
-      bowsprit.rotation.x = Math.PI * 0.42;
-      bowsprit.position.set(0, 1.25, 4.8);
-      g.add(bowsprit);
-
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 5.4), deckMat);
-      deck.position.set(0, 1.08, -0.1);
+      // Lighter planked waist deck
+      const deckGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.18, bevelEnabled: false });
+      deckGeo.rotateX(-Math.PI / 2);
+      const deck = new THREE.Mesh(deckGeo, deckMat);
+      deck.scale.set(0.88, 1.0, 0.93);
+      deck.position.set(0, 1.15, 0.05);
       g.add(deck);
 
-      // Masts & billowing sails
-      const sails = [];
-      for (const [mz, h, sw] of [[-1.1, 4.8, 2.8], [1.3, 5.8, 3.3]]) {
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, h, 6), mastMat);
-        mast.position.set(0, 1.1 + h * 0.5, mz);
-        g.add(mast);
-
-        const sail = new THREE.Mesh(new THREE.PlaneGeometry(sw, h * 0.56, 3, 2), sailMat);
-        const sp = sail.geometry.attributes.position;
-        for (let i = 0; i < sp.count; i++) {
-          const py = sp.getY(i) / (h * 0.28);
-          sp.setZ(i, (1.0 - py * py * 0.7) * 0.55);
-        }
-        sail.geometry.computeVertexNormals();
-        sail.position.set(0, 1.4 + h * 0.54, mz + 0.15);
-        g.add(sail);
-        sails.push(sail);
+      // Bulwark railings along port & starboard waist
+      for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.48, 4.6), trimMat);
+        rail.position.set(side * 1.66, 1.48, 0.1);
+        g.add(rail);
       }
 
-      // Black pirate flag fluttering at top of main mast
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.9, 3, 1), flagMat);
-      flag.position.set(0, 6.95, 0.45);
+      // Raised stern quarterdeck & captain's cabin
+      const sternCabin = new THREE.Mesh(new THREE.BoxGeometry(2.85, 1.25, 2.55), hullMat);
+      sternCabin.position.set(0, 1.85, -3.05);
+      g.add(sternCabin);
+
+      const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.20, 2.75), deckMat);
+      sternDeck.position.set(0, 2.52, -3.05);
+      g.add(sternDeck);
+
+      const sternRailBack = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.42, 0.18), trimMat);
+      sternRailBack.position.set(0, 2.78, -4.32);
+      g.add(sternRailBack);
+
+      // Gold stern gallery trim & glowing cabin windows
+      const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.16, 0.16), goldMat);
+      goldTrim.position.set(0, 2.48, -4.36);
+      g.add(goldTrim);
+
+      for (const wx of [-0.82, 0, 0.82]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.12), winMat);
+        win.position.set(wx, 1.98, -4.34);
+        g.add(win);
+      }
+
+      // Stern glowing brass lantern
+      const lanternPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.85, 5), ironMat);
+      lanternPost.position.set(0, 3.05, -4.35);
+      g.add(lanternPost);
+      const lantern = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), winMat);
+      lantern.position.set(0, 3.50, -4.35);
+      g.add(lantern);
+
+      // Ship's wooden wheel on quarterdeck
+      const wheelPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.65, 5), mastMat);
+      wheelPost.position.set(0, 2.86, -2.05);
+      g.add(wheelPost);
+      const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 6, 10), trimMat);
+      wheelRim.position.set(0, 3.16, -2.05);
+      g.add(wheelRim);
+
+      // Raised forecastle deck at bow
+      const fore = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.62, 1.9), trimMat);
+      fore.position.set(0, 1.56, 2.95);
+      g.add(fore);
+
+      // Pointed bowsprit angled upward
+      const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 4.4, 6), mastMat);
+      bowsprit.rotation.x = Math.PI * 0.41;
+      bowsprit.position.set(0, 2.28, 5.75);
+      g.add(bowsprit);
+
+      // Iron cannons (3 per side) poking out of gunports
+      const cannonGeo = new THREE.CylinderGeometry(0.11, 0.15, 0.72, 6);
+      cannonGeo.rotateZ(Math.PI / 2);
+      for (const side of [-1, 1]) {
+        for (const cz of [-1.05, 0.15, 1.35]) {
+          const cannon = new THREE.Mesh(cannonGeo, ironMat);
+          cannon.position.set(side * 1.96, 0.92, cz);
+          g.add(cannon);
+        }
+      }
+
+      // Small cargo barrels on waist deck
+      const barrelGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.55, 7);
+      const b1 = new THREE.Mesh(barrelGeo, trimMat);
+      b1.position.set(-0.92, 1.52, -0.55);
+      const b2 = new THREE.Mesh(barrelGeo, hullMat);
+      b2.position.set(0.95, 1.52, 0.95);
+      g.add(b1, b2);
+
+      // Helper for curved billowing square sail
+      function makeSquareSail(width, height, billow, mat) {
+        const geo = new THREE.PlaneGeometry(width, height, 4, 3);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const nx = pos.getX(i) / (width * 0.5);
+          const ny = pos.getY(i) / (height * 0.5);
+          const curve = (1 - ny * ny * 0.68) * (1 - nx * nx * 0.18) * billow;
+          pos.setZ(i, curve);
+        }
+        geo.computeVertexNormals();
+        return new THREE.Mesh(geo, mat);
+      }
+
+      // 3 masts: mizzen (stern), main (tallest center), fore (bow)
+      const sails = [];
+
+      // Foremast (+Z)
+      const foreMast = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.15, 5.8, 7), mastMat);
+      foreMast.position.set(0, 4.4, 2.35);
+      g.add(foreMast);
+      const foreYard = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.6, 5), mastMat);
+      foreYard.rotation.z = Math.PI / 2;
+      foreYard.position.set(0, 5.95, 2.5);
+      g.add(foreYard);
+      const foreSail = makeSquareSail(3.3, 2.55, 0.72, sailShadeMat);
+      foreSail.position.set(0, 4.7, 2.52);
+      g.add(foreSail);
+      sails.push(foreSail);
+
+      // Red pennant on foremast
+      const pennant = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.38, 2, 1), pennantMat);
+      pennant.position.set(0, 7.25, 1.85);
+      pennant.rotation.y = Math.PI * 0.5;
+      g.add(pennant);
+
+      // Mainmast (center, tallest, with crow's nest + stacked sails + Jolly Roger)
+      const mainMast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 7.6, 7), mastMat);
+      mainMast.position.set(0, 4.95, 0.0);
+      g.add(mainMast);
+
+      // Crow's nest
+      const nest = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.42, 0.46, 8), trimMat);
+      nest.position.set(0, 6.25, 0.0);
+      g.add(nest);
+
+      const mainYardLow = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 4.6, 5), mastMat);
+      mainYardLow.rotation.z = Math.PI / 2;
+      mainYardLow.position.set(0, 5.2, 0.18);
+      g.add(mainYardLow);
+      const mainSailLow = makeSquareSail(4.3, 2.65, 0.85, sailMat);
+      mainSailLow.position.set(0, 3.9, 0.20);
+      g.add(mainSailLow);
+      sails.push(mainSailLow);
+
+      const mainYardTop = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 5), mastMat);
+      mainYardTop.rotation.z = Math.PI / 2;
+      mainYardTop.position.set(0, 7.85, 0.16);
+      g.add(mainYardTop);
+      const mainSailTop = makeSquareSail(2.95, 1.65, 0.56, sailMat);
+      mainSailTop.position.set(0, 7.05, 0.18);
+      g.add(mainSailTop);
+      sails.push(mainSailTop);
+
+      // Mizzenmast (stern)
+      const mizzenMast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 5.2, 7), mastMat);
+      mizzenMast.position.set(0, 5.05, -2.55);
+      g.add(mizzenMast);
+      const mizzenYard = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.8, 5), mastMat);
+      mizzenYard.rotation.z = Math.PI / 2;
+      mizzenYard.position.set(0, 6.65, -2.42);
+      g.add(mizzenYard);
+      const mizzenSail = makeSquareSail(2.55, 2.05, 0.55, sailShadeMat);
+      mizzenSail.position.set(0, 5.65, -2.40);
+      g.add(mizzenSail);
+      sails.push(mizzenSail);
+
+      // Triangular jib sail stretched from bowsprit to foremast
+      const jibShape = new THREE.Shape();
+      jibShape.moveTo(0, 0);
+      jibShape.lineTo(3.4, -2.4);
+      jibShape.lineTo(0.1, -3.1);
+      jibShape.closePath();
+      const jibGeo = new THREE.ShapeGeometry(jibShape);
+      jibGeo.rotateY(-Math.PI / 2);
+      const jib = new THREE.Mesh(jibGeo, sailMat);
+      jib.position.set(0.05, 6.35, 2.55);
+      g.add(jib);
+
+      // Stay rigging ropes connecting bowsprit -> masts -> stern
+      const rigPts = [
+        new THREE.Vector3(0, 2.75, 7.55),
+        new THREE.Vector3(0, 7.1, 2.35),
+        new THREE.Vector3(0, 8.65, 0.0),
+        new THREE.Vector3(0, 7.5, -2.55),
+        new THREE.Vector3(0, 2.9, -4.3),
+      ];
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rigPts), ropeMat));
+
+      // Shroud stays on port & starboard of mainmast
+      for (const side of [-1, 1]) {
+        const shroud = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(side * 1.65, 1.45, 0.0),
+          new THREE.Vector3(side * 0.14, 6.2, 0.0),
+        ]);
+        g.add(new THREE.Line(shroud, ropeMat));
+      }
+
+      // Jolly Roger pirate flag fluttering atop the mainmast
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 1.25, 4, 1), flagMat);
+      flag.position.set(0, 8.85, -1.0);
       flag.rotation.y = Math.PI * 0.5;
       g.add(flag);
 
       g.userData.flag = flag;
+      g.userData.pennant = pennant;
       g.userData.sails = sails;
+      g.userData.wake = wake;
       return g;
     }
 
@@ -1838,6 +2092,13 @@
         s.mesh.rotation.x = pitch;
         if (s.mesh.userData.flag) {
           s.mesh.userData.flag.rotation.y = Math.PI * 0.5 + Math.sin(t * 6.8 + s.seed * 9.0) * 0.24;
+        }
+        if (s.mesh.userData.pennant) {
+          s.mesh.userData.pennant.rotation.y = Math.PI * 0.5 + Math.sin(t * 7.6 + s.seed * 12.0) * 0.28;
+        }
+        if (s.mesh.userData.wake) {
+          const wp = 1.0 + Math.sin(t * 2.2 + s.seed * 6.28) * 0.06;
+          s.mesh.userData.wake.scale.set(wp, 1.0, wp);
         }
       }
 
