@@ -246,24 +246,20 @@
         uniform float uTime;
 
         const float WATER_LEVEL = 0.28;
+        const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
 
-        // Cheap hashes
+        // Smooth C2 gradient-like hash noise (no grid clipping)
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
           return fract(p.x * p.y);
         }
 
-        vec2 hash22(vec2 p) {
-          vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-          p3 += dot(p3, p3.yzx + 33.33);
-          return fract((p3.xx + p3.yz) * p3.zy);
-        }
-
         float valueNoise(vec2 p) {
           vec2 i = floor(p);
           vec2 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
+          // Quintic Hermite curve eliminates derivative kinks at cell borders
+          f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
           float a = hash21(i);
           float b = hash21(i + vec2(1.0, 0.0));
           float c = hash21(i + vec2(0.0, 1.0));
@@ -271,12 +267,24 @@
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
         }
 
-        // Unpack 16-bit height from R (high byte) and G (low byte)
-        float unpackH(vec2 rg) {
-          return (rg.r * 255.0 * 256.0 + rg.g * 255.0) / 65535.0;
+        // Rotated multi-octave FBM (zero horizontal/vertical seams or boxes)
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * valueNoise(p);
+            p = ROT * p * 2.03 + vec2(17.1, 31.7);
+            a *= 0.5;
+          }
+          return v;
         }
 
-        // Smooth bilinear height sample (zero 8-bit contour stairstepping)
+        // Unpack 16-bit height from R (high byte) and G (low byte)
+        float unpackH(vec2 rg) {
+          return rg.r * (65280.0 / 65535.0) + rg.g * (255.0 / 65535.0);
+        }
+
+        // Smooth C1 bilinear height sample (zero 8-bit contour stairstepping)
         float sampleHeight(vec2 uv) {
           vec2 p = clamp(uv, 0.0, 1.0) * uGridSize - 0.5;
           vec2 i = floor(p);
@@ -296,131 +304,134 @@
           return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
         }
 
-        // Fast Voronoi cellular caustic web (only evaluated on water pixels)
-        float causticVoronoi(vec2 p, float t) {
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          float minDist = 1.0;
-          for (int y = -1; y <= 1; y++) {
-            for (int x = -1; x <= 1; x++) {
-              vec2 n = vec2(float(x), float(y));
-              vec2 pt = hash22(i + n);
-              pt = 0.5 + 0.42 * sin(t + 6.28318 * pt);
-              vec2 diff = n + pt - f;
-              minDist = min(minDist, dot(diff, diff));
-            }
+        // Fast, seamless, isotropic iterative wave caustics (no cells, no rectangles)
+        float causticPattern(vec2 p, float t) {
+          vec2 z = p;
+          float c = 0.0;
+          float amp = 1.0;
+          for (int i = 0; i < 4; i++) {
+            float speed = t * (0.65 + 0.12 * float(i));
+            z = ROT * z * 1.18 + vec2(sin(z.y * 1.4 + speed), cos(z.x * 1.3 - speed * 0.85)) * 0.62;
+            float ridge = 1.0 - abs(sin(z.x + sin(z.y * 0.9 + speed * 0.5)) * cos(z.y + cos(z.x * 0.8 - speed * 0.4)));
+            c += pow(clamp(ridge, 0.0, 1.0), 5.0) * amp;
+            amp *= 0.68;
           }
-          return pow(clamp(minDist, 0.0, 1.0), 1.65);
+          return clamp(c * 0.42, 0.0, 1.0);
         }
 
-        // Lightweight secondary caustic shimmer (no loops)
-        float causticWave(vec2 p, float t) {
-          float w = sin(p.x * 1.7 + sin(p.y * 1.3 + t)) + cos(p.y * 1.9 - sin(p.x * 1.5 - t * 0.8));
-          w = 1.0 - abs(w) * 0.5;
-          return pow(clamp(w, 0.0, 1.0), 4.0);
+        // Smooth analytical water surface wave height (for specular glints)
+        float waterSurface(vec2 p, float t) {
+          float w = 0.0;
+          w += sin(dot(p, vec2(1.0, 0.35)) * 3.2 + t * 1.6) * 0.35;
+          w += sin(dot(p, vec2(-0.62, 0.78)) * 4.7 - t * 1.9) * 0.25;
+          w += sin(dot(p, vec2(0.41, -0.91)) * 6.9 + t * 2.3) * 0.18;
+          w += sin(dot(p, vec2(-0.88, -0.47)) * 9.3 - t * 1.4) * 0.12;
+          return w;
         }
 
         void main() {
           // Flip Y so canvas Y=0 at top matches heightfield row 0
           vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
-          vec2 worldPx = uv * uResolution;
           float aspect = uResolution.x / max(uResolution.y, 1.0);
           vec2 aspectUv = vec2(uv.x * aspect, uv.y);
 
           float h = sampleHeight(uv);
 
-          // Sample tiled earth texture for natural grit in earth/sand/rock
-          vec3 earthTex = texture2D(uEarth, aspectUv * 2.6).rgb;
+          // Sample seamless earth texture for natural grit in earth/sand/rock
+          vec3 earthTex = texture2D(uEarth, aspectUv * 2.4).rgb;
           float earthDetail = dot(earthTex, vec3(0.333)) - 0.42;
 
           // Finite-difference normal from heightfield for sunlit 3D relief
-          vec2 eps = 1.5 / uGridSize;
+          vec2 eps = 1.6 / uGridSize;
           float hR = sampleHeight(uv + vec2(eps.x, 0.0));
           float hL = sampleHeight(uv - vec2(eps.x, 0.0));
           float hD = sampleHeight(uv + vec2(0.0, eps.y));
           float hU = sampleHeight(uv - vec2(0.0, eps.y));
-          vec3 normal = normalize(vec3((hL - hR) * 16.0, (hU - hD) * 16.0, 1.0));
-          vec3 lightDir = normalize(vec3(-0.62, -0.58, 0.53));
+          vec3 normal = normalize(vec3((hL - hR) * 14.0, (hU - hD) * 14.0, 1.0));
+          vec3 lightDir = normalize(vec3(-0.60, -0.58, 0.55));
           float diff = clamp(dot(normal, lightDir), 0.0, 1.0);
           float slope = 1.0 - normal.z;
 
-          // Subtle organic micro-noise to break up contour rings
-          float n1 = valueNoise(worldPx * 0.045);
-          float n2 = valueNoise(worldPx * 0.14);
-          float hMod = h + (n1 - 0.5) * 0.018 + (n2 - 0.5) * 0.008;
+          // Smooth isotropic FBM for organic biome boundaries (zero straight edges)
+          float nLarge = fbm(aspectUv * 7.5);
+          float nMed   = fbm(aspectUv * 18.0 + vec2(4.2, -3.1));
+          float nFine  = valueNoise(ROT * aspectUv * 42.0 + vec2(11.3, 6.7));
+          float hMod   = h + (nLarge - 0.5) * 0.038 + (nMed - 0.5) * 0.018;
 
-          // Terrain palette (ordered: beach sand -> earth -> grass -> forest -> mountain -> snow)
-          vec3 colSeabed  = mix(vec3(0.24, 0.31, 0.30), vec3(0.76, 0.69, 0.50), smoothstep(0.05, WATER_LEVEL, hMod));
-          colSeabed += earthDetail * 0.08;
+          // Terrain palette (beach sand -> earth -> grass -> forest -> mountain -> snow)
+          vec3 colSeabed  = mix(vec3(0.20, 0.28, 0.29), vec3(0.74, 0.67, 0.49), smoothstep(0.04, WATER_LEVEL, hMod));
+          colSeabed += earthDetail * 0.09;
 
-          vec3 colWetSand = vec3(0.74, 0.64, 0.44);
-          vec3 colSand    = vec3(0.92, 0.84, 0.62) + earthDetail * 0.10;
-          vec3 colEarth   = mix(vec3(0.56, 0.43, 0.31), earthTex * 1.15, 0.55);
-          vec3 colGrass   = mix(vec3(0.36, 0.62, 0.27), vec3(0.49, 0.72, 0.32), n1) + earthDetail * 0.05;
-          // Forest band with rich leafy canopy stipple
-          float canopy = valueNoise(worldPx * 0.11 + vec2(3.1, 7.4));
-          vec3 colForest  = mix(vec3(0.14, 0.34, 0.17), vec3(0.26, 0.49, 0.21), canopy * 0.75 + n2 * 0.25);
-          vec3 colRock    = mix(vec3(0.41, 0.39, 0.37), vec3(0.54, 0.50, 0.46), n2) + earthDetail * 0.16;
-          vec3 colSnow    = mix(vec3(0.84, 0.90, 0.95), vec3(0.98, 0.99, 1.00), diff);
+          vec3 colWetSand = vec3(0.70, 0.60, 0.41);
+          vec3 colSand    = vec3(0.91, 0.82, 0.59) + earthDetail * 0.11;
+          vec3 colEarth   = mix(vec3(0.55, 0.42, 0.30), earthTex * 1.12, 0.52);
+          vec3 colGrass   = mix(vec3(0.33, 0.58, 0.25), vec3(0.49, 0.72, 0.31), nLarge * 0.65 + nFine * 0.35) + earthDetail * 0.05;
 
-          // Blend elevation bands smoothly
+          float canopy = fbm(aspectUv * 26.0 + vec2(2.7, 8.9));
+          vec3 colForest  = mix(vec3(0.13, 0.31, 0.16), vec3(0.25, 0.47, 0.21), smoothstep(0.25, 0.82, canopy));
+          vec3 colRock    = mix(vec3(0.39, 0.37, 0.36), vec3(0.55, 0.51, 0.47), nMed) + earthDetail * 0.18;
+          vec3 colSnow    = mix(vec3(0.83, 0.89, 0.95), vec3(0.97, 0.99, 1.00), diff);
+
+          // Wider, painterly organic biome transitions
           vec3 terrain = colWetSand;
-          terrain = mix(terrain, colSand,   smoothstep(WATER_LEVEL, WATER_LEVEL + 0.032, hMod));
-          terrain = mix(terrain, colEarth,  smoothstep(0.355, 0.388, hMod));
-          terrain = mix(terrain, colGrass,  smoothstep(0.445, 0.482, hMod));
-          terrain = mix(terrain, colForest, smoothstep(0.575, 0.612, hMod));
-          terrain = mix(terrain, colRock,   smoothstep(0.705, 0.748, hMod + slope * 0.08));
-          terrain = mix(terrain, colSnow,   smoothstep(0.835, 0.875, hMod - slope * 0.05));
+          terrain = mix(terrain, colSand,   smoothstep(WATER_LEVEL - 0.005, WATER_LEVEL + 0.042, hMod));
+          terrain = mix(terrain, colEarth,  smoothstep(0.345, 0.405, hMod));
+          terrain = mix(terrain, colGrass,  smoothstep(0.435, 0.495, hMod));
+          terrain = mix(terrain, colForest, smoothstep(0.565, 0.630, hMod));
+          terrain = mix(terrain, colRock,   smoothstep(0.695, 0.762, hMod + slope * 0.09));
+          terrain = mix(terrain, colSnow,   smoothstep(0.825, 0.885, hMod - slope * 0.05));
 
-          // Sunlit shading + gentle ambient occlusion in lower valleys
-          float light = 0.70 + 0.48 * diff;
-          float canopyBump = smoothstep(0.58, 0.64, hMod) * (1.0 - smoothstep(0.70, 0.76, hMod));
-          light *= (1.0 - canopyBump * (0.14 - canopy * 0.20));
+          // Sunlit shading + gentle forest canopy relief
+          float light = 0.72 + 0.44 * diff;
+          float forestMask = smoothstep(0.57, 0.64, hMod) * (1.0 - smoothstep(0.70, 0.77, hMod));
+          light *= 1.0 - forestMask * (0.12 - canopy * 0.18);
           terrain *= light;
 
           if (h < WATER_LEVEL) {
-            float depth = WATER_LEVEL - h; // 0 at shore -> ~0.28 deep
-            float normDepth = clamp(depth / 0.26, 0.0, 1.0);
+            float depth = WATER_LEVEL - h;
+            float normDepth = clamp(depth / 0.25, 0.0, 1.0);
 
-            // Animated caustic coordinates warped slightly by slow water drift
-            vec2 flow = vec2(uTime * 0.045, -uTime * 0.032);
-            vec2 cUv = aspectUv * 12.0 + flow * 4.0;
-            float c1 = causticVoronoi(cUv, uTime * 1.15);
-            float c2 = causticWave(cUv * 1.4 - flow * 6.5, uTime * 1.35);
-            float caustics = c1 * 0.78 + c2 * 0.38;
+            // Crisp drifting sunlit caustics projected onto the seabed
+            vec2 cUv = aspectUv * 7.8 + vec2(uTime * 0.05, -uTime * 0.035);
+            float cA = causticPattern(cUv, uTime);
+            float cB = causticPattern(ROT * cUv * 1.12 + vec2(3.7, -2.1), uTime * 0.82);
+            float caustics = cA * 0.65 + cB * 0.55;
 
-            // Brightest in crystal-clear shallows, softly fading into deep ocean
-            float causticFade = smoothstep(0.0, 0.025, depth) * exp(-depth * 7.5);
-            vec3 seabed = colSeabed * (0.76 + 0.32 * diff);
-            seabed += vec3(0.55, 0.92, 0.98) * caustics * causticFade * 1.05;
+            // Brightest in shallow water, softly visible through deep clear ocean
+            float causticFade = smoothstep(0.0, 0.018, depth) * (0.28 + 0.72 * exp(-depth * 7.0));
+            vec3 seabed = colSeabed * (0.75 + 0.30 * diff);
+            seabed += vec3(0.52, 0.90, 0.96) * caustics * causticFade * 0.95;
 
             // Beer-Lambert-style transparent water absorption
-            vec3 shallowCol = vec3(0.11, 0.60, 0.68);
-            vec3 midCol     = vec3(0.04, 0.36, 0.52);
-            vec3 deepCol    = vec3(0.02, 0.14, 0.26);
+            vec3 shallowCol = vec3(0.11, 0.62, 0.70);
+            vec3 midCol     = vec3(0.04, 0.36, 0.53);
+            vec3 deepCol    = vec3(0.02, 0.16, 0.29);
             vec3 waterTint  = mix(shallowCol, midCol, smoothstep(0.0, 0.45, normDepth));
             waterTint = mix(waterTint, deepCol, smoothstep(0.35, 1.0, normDepth));
 
-            float alpha = 1.0 - exp(-depth * 11.5);
-            vec3 col = mix(seabed, waterTint, clamp(alpha * 0.88 + 0.08, 0.0, 0.94));
+            float alpha = 1.0 - exp(-depth * 10.5);
+            vec3 col = mix(seabed, waterTint, clamp(alpha * 0.86 + 0.08, 0.0, 0.92));
 
-            // Subtle surface ripples & sun glint
-            float r1 = valueNoise(aspectUv * 18.0 + vec2(uTime * 0.25, -uTime * 0.18));
-            float r2 = valueNoise(aspectUv * 29.0 - vec2(uTime * 0.19, uTime * 0.22));
-            float ripple = (r1 + r2) * 0.5;
-            float glint = smoothstep(0.68, 0.86, ripple) * (0.10 + 0.08 * (1.0 - normDepth));
-            col += vec3(0.75, 0.95, 1.0) * glint;
+            // Smooth analytical wave normal for subtle sunlit water glints (zero boxy cutouts)
+            float e = 0.008;
+            float wC = waterSurface(aspectUv * 3.0, uTime);
+            float wX = waterSurface((aspectUv + vec2(e, 0.0)) * 3.0, uTime);
+            float wY = waterSurface((aspectUv + vec2(0.0, e)) * 3.0, uTime);
+            vec3 wNorm = normalize(vec3((wC - wX) * 6.5, (wC - wY) * 6.5, 1.0));
+            vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+            float spec = pow(clamp(dot(wNorm, halfVec), 0.0, 1.0), 38.0);
+            col += vec3(0.80, 0.96, 1.0) * spec * (0.38 + 0.24 * (1.0 - normDepth));
 
-            // Animated shoreline foam ribbons
-            float wave = sin(depth * 190.0 - uTime * 3.1 + n1 * 4.5);
-            float foam1 = smoothstep(0.022, 0.002, depth) * (0.75 + 0.25 * n2);
-            float foam2 = smoothstep(0.055, 0.015, depth) * smoothstep(0.55, 0.92, wave) * 0.42;
-            col = mix(col, vec3(0.93, 0.98, 1.0), clamp(foam1 + foam2, 0.0, 0.92));
+            // Soft, subtle shoreline foam ribbons
+            float foamWave = sin(depth * 155.0 - uTime * 2.6 + nMed * 5.0);
+            float foamEdge = smoothstep(0.020, 0.001, depth) * (0.62 + 0.25 * nFine);
+            float foamRipple = smoothstep(0.052, 0.012, depth) * smoothstep(0.65, 0.98, foamWave) * 0.28;
+            col = mix(col, vec3(0.92, 0.98, 1.0), clamp(foamEdge + foamRipple, 0.0, 0.80));
 
             gl_FragColor = vec4(col, 1.0);
           } else {
-            // Subtle wet darkening right where waves lap the beach
-            float wetness = smoothstep(WATER_LEVEL + 0.022, WATER_LEVEL, h);
+            // Subtle wet sand darkening right at the water line
+            float wetness = smoothstep(WATER_LEVEL + 0.024, WATER_LEVEL, h);
             terrain = mix(terrain, terrain * vec3(0.80, 0.82, 0.84), wetness * 0.55);
             gl_FragColor = vec4(terrain, 1.0);
           }
