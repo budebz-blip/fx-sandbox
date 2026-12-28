@@ -318,15 +318,18 @@
       const MAX_HEIGHT = 1.50;
       const MIN_HEIGHT = 0.02;
 
-      // World covers the entire 3x zoomed-out view so 100% of visible ocean is paintable
-      const WORLD_SCALE = 3.0;
+      // World covers 4x the previous total map area (2x width x 2x height), 100% paintable
+      const WORLD_SCALE = 6.0;
 
       // Heightfield resolution (16-bit packed into RGBA R+G for silky-smooth contours)
-      const GRID_W = 512;
-      const GRID_H = 512;
+      const GRID_W = 1024;
+      const GRID_H = 1024;
       const heightData = new Float32Array(GRID_W * GRID_H);
       const texData = new Uint8Array(GRID_W * GRID_H * 4);
       let heightDirty = true;
+      let fullDirty = true;
+      let dirtyMinY = GRID_H;
+      let dirtyMaxY = -1;
 
       let vw = 1;
       let vh = 1;
@@ -336,7 +339,7 @@
       const cam = {
         zoom: WORLD_SCALE,
         minZoom: 1.0,
-        maxZoom: 10.0,
+        maxZoom: 16.0,
         x: 0.5 - 0.5 / WORLD_SCALE,
         y: 0.5 - 0.5 / WORLD_SCALE,
       };
@@ -544,7 +547,7 @@
           vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
           vec2 uv = uCamOffset + screenUv / uZoom;
           float aspect = uResolution.x / max(uResolution.y, 1.0);
-          vec2 aspectUv = vec2(uv.x * aspect, uv.y) * 3.0;
+          vec2 aspectUv = vec2(uv.x * aspect, uv.y) * 6.0;
 
           float h = sampleHeight(uv);
 
@@ -767,6 +770,7 @@
         for (let i = 0; i < heightData.length; i++) {
           packHeightAt(i, heightData[i]);
         }
+        fullDirty = true;
         heightDirty = true;
       }
 
@@ -818,8 +822,8 @@
       }
 
       // --- Automatic tree spawning (coastal palms + denser inland broadleaf & deep forest pines) ---
-      const TREE_CELL_X = 72;
-      const TREE_CELL_Y = 72;
+      const TREE_CELL_X = 144;
+      const TREE_CELL_Y = 144;
       const MIN_DIST_PALM = 0.044 / WORLD_SCALE;
       const MIN_DIST_INLAND = 0.028 / WORLD_SCALE;
       const trees = new Map();
@@ -831,15 +835,17 @@
       }
 
       function rebuildTreeSlots() {
-        treeSlots = [];
+        treeSlots = new Array(TREE_CELL_X * TREE_CELL_Y);
         for (let cy = 0; cy < TREE_CELL_Y; cy++) {
           for (let cx = 0; cx < TREE_CELL_X; cx++) {
             const jx = (hash2(cx, cy) - 0.5) * 0.72;
             const jy = (hash2(cx + 17, cy + 31) - 0.5) * 0.72;
-            const u = Math.max(0.008, Math.min(0.992, (cx + 0.5 + jx) / TREE_CELL_X));
-            const v = Math.max(0.008, Math.min(0.992, (cy + 0.5 + jy) / TREE_CELL_Y));
-            treeSlots.push({
+            const u = Math.max(0.004, Math.min(0.996, (cx + 0.5 + jx) / TREE_CELL_X));
+            const v = Math.max(0.004, Math.min(0.996, (cy + 0.5 + jy) / TREE_CELL_Y));
+            treeSlots[cy * TREE_CELL_X + cx] = {
               key: `${cx},${cy}`,
+              cx,
+              cy,
               u,
               v,
               seed: hash2(cx * 3 + 7, cy * 5 + 13),
@@ -847,7 +853,7 @@
               fronds: 6 + Math.floor(hash2(cx + 5, cy + 19) * 2),
               scaleBase: 0.80 + hash2(cx + 29, cy + 11) * 0.44,
               inlandChance: hash2(cx + 61, cy + 73),
-            });
+            };
           }
         }
       }
@@ -917,39 +923,55 @@
         const minDist = kind === "palm" ? MIN_DIST_PALM : MIN_DIST_INLAND;
         const minSq = minDist * minDist;
         const aspect = vw / Math.max(vh, 1);
-        for (const [k, t] of trees) {
-          if (k === slot.key || !t.alive) continue;
-          const du = (t.u - slot.u) * aspect;
-          const dv = t.v - slot.v;
-          if (du * du + dv * dv < minSq) return false;
+        const searchR = 2;
+        const minCX = Math.max(0, slot.cx - searchR);
+        const maxCX = Math.min(TREE_CELL_X - 1, slot.cx + searchR);
+        const minCY = Math.max(0, slot.cy - searchR);
+        const maxCY = Math.min(TREE_CELL_Y - 1, slot.cy + searchR);
+
+        for (let cy = minCY; cy <= maxCY; cy++) {
+          for (let cx = minCX; cx <= maxCX; cx++) {
+            if (cx === slot.cx && cy === slot.cy) continue;
+            const t = trees.get(`${cx},${cy}`);
+            if (!t || !t.alive) continue;
+            const du = (t.u - slot.u) * aspect;
+            const dv = t.v - slot.v;
+            if (du * du + dv * dv < minSq) return false;
+          }
         }
         return true;
       }
 
       function updateTreesNearBrush(uCenter, vCenter, rxUv, ryUv) {
-        const marginU = rxUv + 0.035;
-        const marginV = ryUv + 0.035;
-        for (let i = 0; i < treeSlots.length; i++) {
-          const s = treeSlots[i];
-          if (Math.abs(s.u - uCenter) > marginU || Math.abs(s.v - vCenter) > marginV) {
-            continue;
-          }
-          const existing = trees.get(s.key);
-          const kind = classifyTree(s);
-          if (kind && hasSpaceForTree(s, kind)) {
-            if (!existing) {
-              trees.set(s.key, {
-                ...s,
-                kind,
-                scale: 0.01,
-                alive: true,
-              });
-            } else {
-              existing.kind = kind;
-              existing.alive = true;
+        const marginU = rxUv + 0.035 / WORLD_SCALE;
+        const marginV = ryUv + 0.035 / WORLD_SCALE;
+        const minCX = Math.max(0, Math.floor((uCenter - marginU) * TREE_CELL_X));
+        const maxCX = Math.min(TREE_CELL_X - 1, Math.ceil((uCenter + marginU) * TREE_CELL_X));
+        const minCY = Math.max(0, Math.floor((vCenter - marginV) * TREE_CELL_Y));
+        const maxCY = Math.min(TREE_CELL_Y - 1, Math.ceil((vCenter + marginV) * TREE_CELL_Y));
+
+        for (let cy = minCY; cy <= maxCY; cy++) {
+          const row = cy * TREE_CELL_X;
+          for (let cx = minCX; cx <= maxCX; cx++) {
+            const s = treeSlots[row + cx];
+            if (!s) continue;
+            const existing = trees.get(s.key);
+            const kind = classifyTree(s);
+            if (kind && hasSpaceForTree(s, kind)) {
+              if (!existing) {
+                trees.set(s.key, {
+                  ...s,
+                  kind,
+                  scale: 0.01,
+                  alive: true,
+                });
+              } else {
+                existing.kind = kind;
+                existing.alive = true;
+              }
+            } else if (existing) {
+              existing.alive = false;
             }
-          } else if (existing) {
-            existing.alive = false;
           }
         }
       }
@@ -1174,6 +1196,8 @@
         }
 
         if (modified) {
+          if (minY < dirtyMinY) dirtyMinY = minY;
+          if (maxY > dirtyMaxY) dirtyMaxY = maxY;
           heightDirty = true;
           updateTreesNearBrush(uv.u, uv.v, rxUv, ryUv);
         }
@@ -1867,17 +1891,37 @@
         if (heightDirty) {
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, heightTex);
-          gl.texImage2D(
-            gl.TEXTURE_2D,
-            0,
-            gl.RGBA,
-            GRID_W,
-            GRID_H,
-            0,
-            gl.RGBA,
-            gl.UNSIGNED_BYTE,
-            texData
-          );
+          if (fullDirty || dirtyMaxY < dirtyMinY) {
+            gl.texImage2D(
+              gl.TEXTURE_2D,
+              0,
+              gl.RGBA,
+              GRID_W,
+              GRID_H,
+              0,
+              gl.RGBA,
+              gl.UNSIGNED_BYTE,
+              texData
+            );
+            fullDirty = false;
+          } else {
+            const rowCount = dirtyMaxY - dirtyMinY + 1;
+            const startByte = dirtyMinY * GRID_W * 4;
+            const endByte = (dirtyMaxY + 1) * GRID_W * 4;
+            gl.texSubImage2D(
+              gl.TEXTURE_2D,
+              0,
+              0,
+              dirtyMinY,
+              GRID_W,
+              rowCount,
+              gl.RGBA,
+              gl.UNSIGNED_BYTE,
+              texData.subarray(startByte, endByte)
+            );
+          }
+          dirtyMinY = GRID_H;
+          dirtyMaxY = -1;
           heightDirty = false;
         }
 
