@@ -784,31 +784,31 @@
           float ndotv = clamp(dot(n, viewDir), 0.0, 1.0);
           float fresnel = 0.03 + 0.97 * pow(1.0 - ndotv, 4.4);
 
-          // Rich tropical ocean depth absorption palette
-          vec3 crystalCol = vec3(0.20, 0.78, 0.78);
-          vec3 shallowCol = vec3(0.07, 0.58, 0.70);
-          vec3 midCol     = vec3(0.03, 0.34, 0.55);
+          // Rich tropical ocean depth absorption palette (clean, natural, zero glow)
+          vec3 crystalCol = vec3(0.13, 0.62, 0.66);
+          vec3 shallowCol = vec3(0.06, 0.50, 0.65);
+          vec3 midCol     = vec3(0.03, 0.32, 0.54);
           vec3 deepCol    = vec3(0.015, 0.14, 0.32);
 
-          vec3 waterCol = mix(crystalCol, shallowCol, smoothstep(0.0, 0.24, normDepth));
-          waterCol = mix(waterCol, midCol, smoothstep(0.18, 0.55, normDepth));
+          vec3 waterCol = mix(crystalCol, shallowCol, smoothstep(0.0, 0.28, normDepth));
+          waterCol = mix(waterCol, midCol, smoothstep(0.20, 0.58, normDepth));
           waterCol = mix(waterCol, deepCol, smoothstep(0.45, 1.0, normDepth));
 
           // Subtle turquoise subsurface scattering when backlit by the sun while orbiting
           vec3 sssDir = normalize(uSunDir + n * 0.45);
           float sss = pow(clamp(dot(viewDir, -sssDir), 0.0, 1.0), 3.2) * (0.35 + 0.65 * (1.0 - normDepth));
           float crestBoost = smoothstep(-0.15, 0.45, wC + vWaveY * 1.5);
-          waterCol += vec3(0.08, 0.52, 0.50) * sss * (0.24 + 0.34 * crestBoost) * horizonFade;
+          waterCol += vec3(0.08, 0.50, 0.48) * sss * (0.22 + 0.30 * crestBoost) * horizonFade;
 
           // Subtle, natural caustics (reduced intensity, focused in clear shallows, fades cleanly on orbit)
-          if (detailFade > 0.03 && posDepth < 4.5) {
+          if (detailFade > 0.03 && posDepth < 4.2) {
             vec2 cUv = vWorldPos.xz * 0.145 + vec2(uTime * 0.042, -uTime * 0.030);
             float c1 = causticPattern(cUv, uTime);
             float c2 = causticPattern(ROT * cUv * 1.14 + vec2(3.7, -2.1), uTime * 0.80);
             float caustics = c1 * 0.58 + c2 * 0.42;
-            float shallowMask = smoothstep(0.04, 0.38, posDepth) * exp(-posDepth * 0.62);
+            float shallowMask = smoothstep(0.08, 0.45, posDepth) * exp(-posDepth * 0.68);
             float viewMask = (1.0 - fresnel * 0.85) * detailFade;
-            waterCol += vec3(0.48, 0.92, 0.96) * caustics * shallowMask * viewMask * 0.34;
+            waterCol += vec3(0.45, 0.86, 0.90) * caustics * shallowMask * viewMask * 0.28;
           }
 
           // True reflected sky color using reflect(-viewDir, n) — silky smooth while orbiting
@@ -816,50 +816,21 @@
           float reflElev = clamp(reflDir.y, 0.0, 1.0);
           vec3 skyRefl = mix(uSkyHorizon, uSkyTop, pow(reflElev, 0.58));
           float sunAlign = clamp(dot(reflDir, uSunDir), 0.0, 1.0);
-          skyRefl += vec3(1.0, 0.92, 0.74) * pow(sunAlign, 18.0) * 0.38;
+          skyRefl += vec3(1.0, 0.92, 0.74) * pow(sunAlign, 18.0) * 0.36;
 
           waterCol = mix(waterCol, skyRefl, clamp(fresnel * 0.72, 0.0, 0.78));
 
           // Dual-lobe sun specular: warm glitter path + crisp sharp sparkles
           vec3 halfVec = normalize(uSunDir + viewDir);
           float ndoth = clamp(dot(n, halfVec), 0.0, 1.0);
-          float specBroad = pow(ndoth, 34.0) * 0.30 * (0.35 + 0.65 * fresnel);
-          float specSharp = pow(ndoth, 220.0) * 1.25 * (0.25 + 0.75 * horizonFade);
+          float specBroad = pow(ndoth, 34.0) * 0.28 * (0.35 + 0.65 * fresnel);
+          float specSharp = pow(ndoth, 220.0) * 1.20 * (0.25 + 0.75 * horizonFade);
           waterCol += vec3(1.0, 0.96, 0.86) * (specBroad + specSharp);
 
-          // --- Crisp, luminous white rolling waves & lacy surf on shore ---
-          float foam = 0.0;
-          if (posDepth < 4.2) {
-            float foamNoise1 = fbm(vWorldPos.xz * 0.28 + vec2(uTime * 0.14, -uTime * 0.11));
-            float foamNoise2 = fbm(ROT * vWorldPos.xz * 0.68 - vec2(uTime * 0.18, uTime * 0.15));
-            float lacy = smoothstep(0.28, 0.74, foamNoise1 * 0.60 + foamNoise2 * 0.40);
-
-            // 1) Bright white shoreline wash lapping onto the golden beach
-            float washEdge = smoothstep(0.82, 0.02, posDepth + (foamNoise1 - 0.5) * 0.32);
-            float shoreFoam = washEdge * (0.78 + 0.22 * lacy);
-
-            // 2) Primary crisp white surf waves rolling INWARD toward shore
-            float surfPhase = posDepth * 2.25 + uTime * 1.85 + (foamNoise1 - 0.5) * 1.55;
-            float waveSin = sin(surfPhase);
-            float surfCrest = pow(smoothstep(0.10, 0.96, waveSin), 2.1);
-            float surfZone = smoothstep(0.05, 0.40, posDepth) * smoothstep(3.2, 0.55, posDepth);
-            float rollingWaves = surfCrest * surfZone * (0.68 + 0.32 * lacy);
-
-            // 3) Secondary breaking white wave ribbon slightly further out in the shallows
-            float surfPhase2 = posDepth * 1.45 + uTime * 1.32 + (foamNoise2 - 0.5) * 1.75;
-            float surfCrest2 = pow(smoothstep(0.32, 0.98, sin(surfPhase2)), 2.5);
-            float rollingWaves2 = surfCrest2 * smoothstep(0.45, 1.1, posDepth) * smoothstep(4.0, 1.3, posDepth) * (0.50 + 0.45 * lacy);
-
-            foam = clamp(shoreFoam + rollingWaves * 1.05 + rollingWaves2 * 0.78, 0.0, 0.98);
-            vec3 foamCol = mix(vec3(0.90, 0.96, 0.99), vec3(1.0, 0.996, 0.985), clamp(0.62 + 0.38 * dot(n, uSunDir), 0.0, 1.0));
-            waterCol = mix(waterCol, foamCol, foam);
-          }
-
-          // True Beer-Lambert transparency: crystal clear over sand, rich & reflective at depth/grazing angles
-          float depthAlpha = 1.0 - exp(-posDepth * 0.68);
-          float alpha = mix(depthAlpha * 0.88 + 0.05, 0.96, fresnel * 0.68);
-          alpha = max(alpha, foam * 0.96);
-          alpha *= smoothstep(-0.14, 0.10, depth);
+          // True Beer-Lambert transparency: crystal clear right at beach edge, rich & reflective offshore
+          float depthAlpha = 1.0 - exp(-posDepth * 0.72);
+          float alpha = mix(depthAlpha * 0.86 + 0.02, 0.96, fresnel * 0.68);
+          alpha *= smoothstep(-0.08, 0.14, depth);
           alpha = clamp(alpha, 0.0, 0.97);
 
           // Seamless atmospheric horizon fog
@@ -874,6 +845,189 @@
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.renderOrder = 1;
     scene.add(waterMesh);
+
+    // --- Dedicated Shoreline Seafoam Shader (Cellular Voronoi Web + Subtle Close-to-Shore Breaking Waves) ---
+    const foamGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 128, 128);
+    foamGeo.rotateX(-Math.PI / 2);
+
+    const foamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      uniforms: {
+        uTime: { value: 0 },
+        uHeightTex: { value: heightTex },
+        uGridSize: { value: new THREE.Vector2(GRID, GRID) },
+        uSunDir: { value: sunDir },
+        uWorldSize: { value: WORLD_SIZE },
+        uMinHeight: { value: MIN_HEIGHT },
+        uMaxHeight: { value: MAX_HEIGHT },
+        uFogColor: { value: SKY_HORIZON },
+        uFogDensity: { value: 0.00048 },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          // Match exact water surface swell so foam rides cleanly on top of water
+          float w = sin(wp.x * 0.032 + wp.z * 0.015 + uTime * 1.05) * 0.09
+                  + cos(wp.z * 0.028 - wp.x * 0.018 - uTime * 0.85) * 0.08;
+          wp.y += w + 0.018;
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+
+        uniform float uTime;
+        uniform sampler2D uHeightTex;
+        uniform vec2 uGridSize;
+        uniform vec3 uSunDir;
+        uniform float uWorldSize;
+        uniform float uMinHeight;
+        uniform float uMaxHeight;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+
+        varying vec3 vWorldPos;
+
+        const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
+
+        vec2 hash22(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.xx + p3.yz) * p3.zy);
+        }
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+
+        float valueNoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+
+        float unpackH(vec2 rg) {
+          float norm = rg.r * (65280.0 / 65535.0) + rg.g * (255.0 / 65535.0);
+          return uMinHeight + norm * (uMaxHeight - uMinHeight);
+        }
+
+        float sampleTerrainH(vec2 uv) {
+          vec2 p = clamp(uv, 0.0, 1.0) * uGridSize - 0.5;
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+
+          vec2 t00 = (i + vec2(0.5, 0.5)) / uGridSize;
+          vec2 t10 = (i + vec2(1.5, 0.5)) / uGridSize;
+          vec2 t01 = (i + vec2(0.5, 1.5)) / uGridSize;
+          vec2 t11 = (i + vec2(1.5, 1.5)) / uGridSize;
+
+          float h00 = unpackH(texture2D(uHeightTex, t00).rg);
+          float h10 = unpackH(texture2D(uHeightTex, t10).rg);
+          float h01 = unpackH(texture2D(uHeightTex, t01).rg);
+          float h11 = unpackH(texture2D(uHeightTex, t11).rg);
+          return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
+        }
+
+        // Cellular Voronoi seafoam web: returns porous lacy bubble filaments (small f2-f1 = bright filament)
+        float foamWeb(vec2 p, float t) {
+          vec2 n = floor(p);
+          vec2 f = fract(p);
+          float f1 = 8.0;
+          float f2 = 8.0;
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec2 g = vec2(float(i), float(j));
+              vec2 o = hash22(n + g);
+              o = 0.5 + 0.38 * sin(t + 6.2831 * o);
+              vec2 r = g + o - f;
+              float d = dot(r, r);
+              if (d < f1) {
+                f2 = f1;
+                f1 = d;
+              } else if (d < f2) {
+                f2 = d;
+              }
+            }
+          }
+          float edge = sqrt(f2) - sqrt(f1);
+          // Thin porous foam filaments around open water cells
+          return 1.0 - smoothstep(0.05, 0.26, edge);
+        }
+
+        void main() {
+          vec2 uv = (vWorldPos.xz + uWorldSize * 0.5) / uWorldSize;
+          float terrainH = sampleTerrainH(uv);
+          float depth = vWorldPos.y - terrainH;
+
+          // Tight shoreline band only: skip deep ocean and dry inland pixels immediately
+          if (depth < -0.04 || depth > 1.75) discard;
+
+          float posDepth = max(0.0, depth);
+          float camDist = length(cameraPosition - vWorldPos);
+          float distFade = exp(-camDist * 0.0022);
+
+          // Gentle organic shoreline warp so wave bands curve naturally with coves
+          float nWarp = valueNoise(vWorldPos.xz * 0.28 + vec2(uTime * 0.08, -uTime * 0.06));
+          float nFine = valueNoise(ROT * vWorldPos.xz * 0.85 - vec2(uTime * 0.14, uTime * 0.11));
+
+          // Porous cellular bubble lace (two scales) so water shows through holes instead of looking like a solid glow
+          vec2 drift = vec2(uTime * 0.12, -uTime * 0.09);
+          float cellsLarge = foamWeb(vWorldPos.xz * 0.72 + drift, uTime * 0.65);
+          float cellsFine  = foamWeb(ROT * vWorldPos.xz * 1.45 - drift * 1.3, uTime * 0.90);
+          float lace = clamp(cellsLarge * 0.68 + cellsFine * 0.52, 0.0, 1.0);
+
+          // 1) Delicate thin contact froth right where the water meets the wet beach sand
+          float edgeBand = smoothstep(0.26, 0.01, posDepth + (nWarp - 0.5) * 0.10);
+          float contactFroth = edgeBand * (0.42 + 0.58 * lace) * smoothstep(-0.04, 0.03, depth);
+
+          // 2) Subtle narrow surf line rolling INWARD close to the shore, dissolving into lacy bubbles
+          float wavePhase = posDepth * 4.4 + uTime * 1.65 + (nWarp - 0.5) * 2.1;
+          float s = sin(wavePhase);
+          // Asymmetric sharp leading crest + wispy trailing bubble wake
+          float crest = pow(smoothstep(0.42, 0.98, s), 2.8);
+          float wake  = smoothstep(-0.15, 0.75, s) * lace * 0.45;
+          float surfEnvelope = smoothstep(0.03, 0.22, posDepth) * smoothstep(1.38, 0.28, posDepth);
+          float breakWave = (crest * (0.55 + 0.45 * nFine) + wake) * surfEnvelope;
+
+          // Subtle intermittent break-up along the coast so waves aren't an unbroken glowing ring
+          float coastBreakup = 0.55 + 0.45 * smoothstep(0.22, 0.78, nWarp * 0.65 + nFine * 0.35);
+
+          float foamMask = clamp((contactFroth * 0.72 + breakWave * 0.82) * coastBreakup, 0.0, 1.0);
+          // Crisp threshold dissolve in outer trail so foam stays lacy, never hazy/glowy
+          foamMask *= smoothstep(0.10, 0.36, foamMask + edgeBand * 0.28);
+
+          float alpha = clamp(foamMask * 0.72 * (0.45 + 0.55 * distFade), 0.0, 0.74);
+          if (alpha < 0.02) discard;
+
+          // Grounded, softly shaded natural seafoam (NOT blown-out white)
+          vec3 foamCol = mix(vec3(0.80, 0.89, 0.92), vec3(0.95, 0.96, 0.95), clamp(0.45 + 0.55 * crest + 0.25 * contactFroth, 0.0, 1.0));
+
+          float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
+          foamCol = mix(foamCol, uFogColor, clamp(fogFactor, 0.0, 0.92));
+
+          gl_FragColor = vec4(foamCol, alpha);
+        }
+      `,
+    });
+
+    const foamMesh = new THREE.Mesh(foamGeo, foamMat);
+    foamMesh.renderOrder = 2;
+    scene.add(foamMesh);
 
     // --- GPU-Instanced 3D Palm Trees (3 draw calls total for thousands of trees!) ---
     const MAX_PALMS = 10000;
@@ -2205,8 +2359,9 @@
 
       flushDirtyTerrain();
 
-      // Update water shader time
+      // Update water & dedicated shoreline foam shader time
       waterMat.uniforms.uTime.value = t;
+      foamMat.uniforms.uTime.value = t;
 
       // Subtle brush cursor ring
       if (!dragState && mode !== 0 && input.worldHit && (input.painting || input.hovering)) {
