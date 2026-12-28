@@ -305,7 +305,7 @@
     const MAX_HEIGHT = 20.0; // Taller 3D mountain/deep-forest height cap
 
     const MAX_SHIPS = 3;
-    const SHIP_ZONE_RADIUS = 22.0; // World units around a dock where ships can spawn (and ground can't be raised)
+    const SHIP_ZONE_RADIUS = 66.0; // World units around a dock where ships can spawn (and ground can't be raised)
     const MIN_SHIP_SEP = 5.4;
 
     // --- Renderer ---
@@ -547,13 +547,25 @@
           float wDeepForest = smoothstep(13.0, 16.0, hMod);
           float cliffMask   = smoothstep(0.32, 0.56, slope) * smoothstep(7.2, 10.6, hMod) * 0.85;
 
-          vec3 texSand = (wEarth < 0.995)
-            ? sampleTriplanar(vec2(0.0, 0.0), vWorldPos, triW, TEX_SCALE * 0.92)
-            : vec3(0.0);
+          vec3 texSand = vec3(0.0);
+          if (wEarth < 0.995 && h > -1.8) {
+            // Blend two mutually rotated sand samples to prevent repeating diagonal stripe tiling
+            vec3 sA = sampleTriplanar(vec2(0.0, 0.0), vWorldPos, triW, TEX_SCALE * 0.92);
+            vec3 rotPos = vec3(vWorldPos.x * 0.60 - vWorldPos.z * 0.80 + 13.7, vWorldPos.y, vWorldPos.x * 0.80 + vWorldPos.z * 0.60 - 9.3);
+            vec3 sB = sampleTriplanar(vec2(0.0, 0.0), rotPos, triW, TEX_SCALE * 0.86);
+            texSand = mix(sA, sB, smoothstep(0.28, 0.72, nLarge));
+          }
 
-          // Slightly darker wet sand right near waterline
+          // Slightly darker wet sand near waterline, fading cleanly into smooth organic ocean-floor silt deeper underwater
           float wet = smoothstep(0.70, -0.35, h);
           vec3 col = mix(texSand * vec3(1.04, 1.00, 0.90), texSand * vec3(0.76, 0.72, 0.62), wet * 0.60);
+          float deepBed = smoothstep(-0.15, -1.75, h);
+          if (deepBed > 0.005) {
+            float nBed = fbm(vWorldPos.xz * 0.04 + vec2(4.2, -7.1));
+            vec3 siltCol = mix(vec3(0.40, 0.43, 0.37), vec3(0.14, 0.27, 0.34), smoothstep(-0.7, -3.6, h));
+            siltCol *= 0.88 + 0.24 * nBed;
+            col = mix(col, siltCol, deepBed);
+          }
 
           if (wEarth > 0.005 && wGrass < 0.995) {
             col = mix(col, sampleTriplanar(vec2(1.0, 0.0), vWorldPos, triW, TEX_SCALE * 1.05), wEarth);
@@ -695,15 +707,14 @@
           return uMinHeight + norm * (uMaxHeight - uMinHeight);
         }
 
-        // Smooth 16-bit bilinear terrain height lookup (eliminates R/G byte-wrap shoreline spikes)
+        // Smooth 16-bit bilinear terrain height lookup (eliminates R/G byte-wrap spikes and grid terracing)
         float sampleTerrainH(vec2 uv) {
           float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
           if (edge <= 0.0) return -3.8;
 
-          vec2 p = clamp(uv, 0.0, 1.0) * uGridSize - 0.5;
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
+          vec2 p = clamp(uv, 0.0, 1.0) * (uGridSize - 1.0);
+          vec2 i = min(floor(p), uGridSize - 2.0);
+          vec2 f = clamp(p - i, 0.0, 1.0);
 
           vec2 t00 = (i + vec2(0.5, 0.5)) / uGridSize;
           vec2 t10 = (i + vec2(1.5, 0.5)) / uGridSize;
@@ -734,18 +745,43 @@
           return clamp(c * 0.48, 0.0, 1.0);
         }
 
-        // Smooth multi-scale ocean surface waves with LOD attenuation (zero Moiré at horizon)
+        // Isotropic 2D Simplex noise (triangular lattice: zero square grid seams, zero parallel line bands)
+        vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+
+        float snoise(vec2 v) {
+          const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+          vec2 i  = floor(v + dot(v, C.yy));
+          vec2 x0 = v - i + dot(i, C.xx);
+          vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+          vec4 x12 = x0.xyxy + C.xxzz;
+          x12.xy -= i1;
+          i = mod289(i);
+          vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+          vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+          m = m * m;
+          m = m * m;
+          vec3 x = 2.0 * fract(p * C.www) - 1.0;
+          vec3 h = abs(x) - 0.5;
+          vec3 ox = floor(x + 0.5);
+          vec3 a0 = x - ox;
+          m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+          vec3 g;
+          g.x  = a0.x * x0.x  + h.x * x0.y;
+          g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+          return 130.0 * dot(m, g);
+        }
+
+        // Organic counter-drifting isotropic ocean ripples (zero straight lines, zero Moiré)
         float waveSurface(vec2 p, float t, float detailFade) {
-          float w = 0.0;
-          w += sin(dot(p, vec2(0.92, 0.39)) * 0.24 + t * 1.10) * 0.42;
-          w += sin(dot(p, vec2(-0.55, 0.83)) * 0.36 - t * 1.30) * 0.32;
-          w += sin(dot(p, vec2(0.32, -0.95)) * 0.54 + t * 1.55) * 0.20;
+          vec2 q1 = p * 0.055 + vec2(t * 0.14, -t * 0.10);
+          vec2 q2 = ROT * p * 0.115 + vec2(-t * 0.18, t * 0.15);
+          float w = snoise(q1) * 0.58 + snoise(q2) * 0.34;
           if (detailFade > 0.01) {
-            float m = 0.0;
-            m += sin(dot(p, vec2(-0.84, -0.54)) * 0.95 - t * 1.85) * 0.14;
-            m += sin(dot(p, vec2(0.71, -0.70)) * 1.48 + t * 2.15) * 0.08;
-            m += (valueNoise(ROT * p * 0.40 + vec2(t * 0.32, -t * 0.25)) - 0.5) * 0.26;
-            w += m * detailFade;
+            vec2 q3 = ROT * (ROT * p) * 0.24 + vec2(t * 0.26, t * 0.21);
+            vec2 q4 = p * 0.48 + vec2(-t * 0.32, -t * 0.27);
+            w += (snoise(q3) * 0.20 + snoise(q4) * 0.10) * detailFade;
           }
           return w;
         }
@@ -766,17 +802,17 @@
           // Smooth horizon & distance LOD: fades wave normals cleanly to 0 near horizon (zero Moiré!)
           float elev = clamp(viewDir.y, 0.0, 1.0);
           float horizonFade = smoothstep(0.03, 0.34, elev) * exp(-camDist * 0.0034);
-          float detailFade  = smoothstep(0.08, 0.48, elev) * exp(-camDist * 0.0062);
+          float detailFade  = smoothstep(0.08, 0.48, elev) * exp(-camDist * 0.0058);
 
-          // Analytical surface normal
+          // Analytical surface normal from isotropic simplex ripples
           vec3 n = vec3(0.0, 1.0, 0.0);
           float wC = 0.0;
           if (horizonFade > 0.005) {
-            float e = mix(0.75, 0.28, detailFade);
+            float e = mix(0.85, 0.32, detailFade);
             wC = waveSurface(vWorldPos.xz, uTime, detailFade);
             float wX = waveSurface(vWorldPos.xz + vec2(e, 0.0), uTime, detailFade);
             float wZ = waveSurface(vWorldPos.xz + vec2(0.0, e), uTime, detailFade);
-            float normalStrength = 0.62 * horizonFade;
+            float normalStrength = 0.52 * horizonFade;
             n = normalize(vec3((wC - wX) * normalStrength / e, 1.0, (wC - wZ) * normalStrength / e));
           }
 
@@ -926,10 +962,9 @@
         }
 
         float sampleTerrainH(vec2 uv) {
-          vec2 p = clamp(uv, 0.0, 1.0) * uGridSize - 0.5;
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
+          vec2 p = clamp(uv, 0.0, 1.0) * (uGridSize - 1.0);
+          vec2 i = min(floor(p), uGridSize - 2.0);
+          vec2 f = clamp(p - i, 0.0, 1.0);
 
           vec2 t00 = (i + vec2(0.5, 0.5)) / uGridSize;
           vec2 t10 = (i + vec2(1.5, 0.5)) / uGridSize;
@@ -1142,43 +1177,203 @@
       return s - Math.floor(s);
     }
 
-    // --- Shared 3D Boulder & Rock Geometries/Materials (inland only, never on sand) ---
-    const boulderGeoA = new THREE.DodecahedronGeometry(1.15, 0);
-    const boulderGeoB = new THREE.IcosahedronGeometry(0.85, 0);
-    const rockMatA = new THREE.MeshStandardMaterial({ color: "#78736b", roughness: 0.94, flatShading: true });
-    const rockMatB = new THREE.MeshStandardMaterial({ color: "#5e5a54", roughness: 0.96, flatShading: true });
-    const rockMatC = new THREE.MeshStandardMaterial({ color: "#8c8478", roughness: 0.92, flatShading: true });
-    const rockMats = [rockMatA, rockMatB, rockMatC];
-
-    function createBoulderMesh(seed, isLarge) {
-      const g = new THREE.Group();
-      const matMain = rockMats[Math.floor(seed * rockMats.length) % rockMats.length];
-      const matSub = rockMats[(Math.floor(seed * 7.3) + 1) % rockMats.length];
-
-      const main = new THREE.Mesh(isLarge ? boulderGeoA : boulderGeoB, matMain);
-      main.scale.set(
-        0.95 + ((seed * 3.1) % 0.45),
-        0.60 + ((seed * 5.7) % 0.35),
-        0.88 + ((seed * 2.3) % 0.48)
-      );
-      main.rotation.set(seed * 1.4, seed * 6.28, ((seed * 4.3) % 1) * 0.6);
-      main.position.y = 0.25;
-      g.add(main);
-
-      // Companion smaller rocks for natural scattered clusters
-      const subCount = isLarge ? (seed > 0.45 ? 2 : 1) : (seed > 0.65 ? 1 : 0);
-      for (let i = 0; i < subCount; i++) {
-        const a = seed * 6.28 + i * 2.1 + 0.8;
-        const dist = (isLarge ? 0.95 : 0.68) + (i * 0.25);
-        const sub = new THREE.Mesh(boulderGeoB, i === 0 ? matSub : matMain);
-        const s = 0.36 + (((seed * 11.7 + i * 0.37) % 1) * 0.28);
-        sub.scale.set(s * 1.15, s * 0.72, s);
-        sub.position.set(Math.cos(a) * dist, 0.10, Math.sin(a) * dist);
-        sub.rotation.set(i * 0.8, a, 0.4);
-        g.add(sub);
+    // Lightweight geometry merger for single-draw-call instanced nature props
+    function mergeSimpleGeos(geos) {
+      let totalVerts = 0;
+      const nonIndexed = geos.map((g) => (g.index ? g.toNonIndexed() : g));
+      for (const g of nonIndexed) totalVerts += g.attributes.position.count;
+      const positions = new Float32Array(totalVerts * 3);
+      const normals = new Float32Array(totalVerts * 3);
+      let offset = 0;
+      for (const g of nonIndexed) {
+        if (!g.attributes.normal) g.computeVertexNormals();
+        positions.set(g.attributes.position.array, offset);
+        normals.set(g.attributes.normal.array, offset);
+        offset += g.attributes.position.count * 3;
+        if (g !== geos[nonIndexed.indexOf(g)]) g.dispose();
       }
-      return g;
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      merged.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+      return merged;
     }
+
+    function attachFoliageWind(mat, maxHeight, amp) {
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWindTime = windTimeUniform;
+        shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+           vec3 wRoot = vec3(0.0);
+           #ifdef USE_INSTANCING
+             wRoot = instanceMatrix[3].xyz;
+           #endif
+           float hW = clamp(position.y / ${maxHeight.toFixed(2)}, 0.0, 1.0);
+           float ph = wRoot.x * 0.18 + wRoot.z * 0.15;
+           float gust = sin(uWindTime * 2.1 + ph) * ${amp.toFixed(3)} + cos(uWindTime * 3.1 + ph * 1.4) * ${(amp * 0.35).toFixed(3)};
+           transformed.x += gust * hW * hW;
+           transformed.z += cos(uWindTime * 1.7 + ph * 1.2) * ${(amp * 0.65).toFixed(3)} * hW * hW;`
+        );
+      };
+    }
+
+    // --- 1. GPU-Instanced Craggy Boulders & Outcrops (bigger & denser, strictly off sand) ---
+    const MAX_BOULDERS = 16000;
+    const boulderGeo = new THREE.DodecahedronGeometry(1.65, 1);
+    {
+      const pos = boulderGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+        // Sculpt organic facets & slightly flattened underside so boulders embed solidly
+        const n = 0.82 + 0.34 * Math.sin(vx * 2.1 + vy * 1.7) * Math.cos(vz * 2.3 - vx * 1.1);
+        const yFlat = vy < -0.45 ? vy * 0.58 : vy * 0.86;
+        pos.setXYZ(i, vx * n, yFlat * n + 0.45, vz * n);
+      }
+      boulderGeo.computeVertexNormals();
+    }
+    const boulderColors = [
+      new THREE.Color("#7c776e"),
+      new THREE.Color("#635e57"),
+      new THREE.Color("#91897c"),
+      new THREE.Color("#6b6d62"), // subtle mossy grey-green stone
+      new THREE.Color("#56534e"),
+    ];
+    const boulderMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.94, flatShading: true });
+    const boulderIM = new THREE.InstancedMesh(boulderGeo, boulderMat, MAX_BOULDERS);
+    boulderIM.count = 0;
+    boulderIM.frustumCulled = false;
+    scene.add(boulderIM);
+
+    // --- 2. GPU-Instanced Swaying High Grass Tufts ---
+    const MAX_GRASS = 26000;
+    const grassGeo = (() => {
+      const parts = [];
+      const blades = 7;
+      for (let i = 0; i < blades; i++) {
+        const a = (i / blades) * Math.PI * 2 + (i % 2) * 0.35;
+        const h = 1.85 + (i % 3) * 0.50;
+        const w = 0.28 + (i % 2) * 0.07;
+        const blade = new THREE.PlaneGeometry(w, h, 1, 3);
+        blade.translate(0, h * 0.5, 0);
+        const bp = blade.attributes.position;
+        for (let k = 0; k < bp.count; k++) {
+          const py = bp.getY(k);
+          const t = Math.max(0, Math.min(1, py / h));
+          // Taper to a pointed tip & arch gracefully outward
+          bp.setX(k, bp.getX(k) * (1.0 - t * 0.90));
+          bp.setZ(k, t * t * 0.72);
+        }
+        blade.rotateY(a);
+        blade.translate(Math.cos(a) * 0.18, 0, Math.sin(a) * 0.18);
+        parts.push(blade);
+      }
+      const merged = mergeSimpleGeos(parts);
+      parts.forEach((p) => p.dispose());
+      return merged;
+    })();
+    const grassColors = [
+      new THREE.Color("#4b9936"),
+      new THREE.Color("#61b03e"),
+      new THREE.Color("#3a7f31"),
+      new THREE.Color("#79b842"),
+      new THREE.Color("#316e2c"),
+    ];
+    const grassMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.80, side: THREE.DoubleSide, flatShading: true });
+    attachFoliageWind(grassMat, 2.5, 0.30);
+    const grassIM = new THREE.InstancedMesh(grassGeo, grassMat, MAX_GRASS);
+    grassIM.count = 0;
+    grassIM.frustumCulled = false;
+    scene.add(grassIM);
+
+    // --- 3. GPU-Instanced Low Tropical Ferns & Island Bushes ---
+    const MAX_BUSHES = 14000;
+    const bushGeo = (() => {
+      const parts = [];
+      const leaves = 6;
+      for (let i = 0; i < leaves; i++) {
+        const a = (i / leaves) * Math.PI * 2;
+        const len = 1.85 + (i % 2) * 0.40;
+        const leaf = new THREE.PlaneGeometry(0.76, len, 1, 3);
+        leaf.rotateX(-Math.PI / 2);
+        leaf.translate(0, 0, len * 0.5);
+        const lp = leaf.attributes.position;
+        for (let k = 0; k < lp.count; k++) {
+          const pz = lp.getZ(k);
+          const t = Math.max(0, Math.min(1, pz / len));
+          lp.setX(k, lp.getX(k) * Math.max(0.08, Math.sin(t * Math.PI * 0.92)));
+          lp.setY(k, 0.20 + Math.sin(t * Math.PI * 0.82) * 0.65 - t * t * 0.35);
+        }
+        leaf.rotateY(a);
+        parts.push(leaf);
+      }
+      const merged = mergeSimpleGeos(parts);
+      parts.forEach((p) => p.dispose());
+      return merged;
+    })();
+    const bushColors = [
+      new THREE.Color("#256b30"),
+      new THREE.Color("#348536"),
+      new THREE.Color("#1c572b"),
+      new THREE.Color("#42963b"),
+    ];
+    const bushMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.78, side: THREE.DoubleSide, flatShading: true });
+    attachFoliageWind(bushMat, 1.1, 0.15);
+    const bushIM = new THREE.InstancedMesh(bushGeo, bushMat, MAX_BUSHES);
+    bushIM.count = 0;
+    bushIM.frustumCulled = false;
+    scene.add(bushIM);
+
+    // --- 4. GPU-Instanced Tropical Hibiscus / Wild Island Flowers ---
+    const MAX_FLOWERS = 6000;
+    const flowerGeo = (() => {
+      const parts = [];
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.3;
+        const head = new THREE.DodecahedronGeometry(0.32, 0);
+        head.scale(1.18, 0.58, 1.18);
+        head.translate(Math.cos(a) * 0.36, 0.85 + (i % 2) * 0.22, Math.sin(a) * 0.36);
+        parts.push(head);
+      }
+      const merged = mergeSimpleGeos(parts);
+      parts.forEach((p) => p.dispose());
+      return merged;
+    })();
+    const flowerColors = [
+      new THREE.Color("#ff6b5c"), // hibiscus coral
+      new THREE.Color("#ffd449"), // tropical gold
+      new THREE.Color("#f05ea8"), // bougainvillea pink
+      new THREE.Color("#fff3d6"), // plumeria cream
+    ];
+    const flowerMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.65, flatShading: true });
+    attachFoliageWind(flowerMat, 1.0, 0.16);
+    const flowerIM = new THREE.InstancedMesh(flowerGeo, flowerMat, MAX_FLOWERS);
+    flowerIM.count = 0;
+    flowerIM.frustumCulled = false;
+    scene.add(flowerIM);
+
+    // --- 5. GPU-Instanced Sun-Bleached Coastal Driftwood Logs (on beaches only) ---
+    const MAX_DRIFTWOOD = 2500;
+    const driftwoodGeo = new THREE.CylinderGeometry(0.14, 0.22, 3.0, 6, 2);
+    driftwoodGeo.rotateZ(Math.PI / 2);
+    {
+      const dp = driftwoodGeo.attributes.position;
+      for (let i = 0; i < dp.count; i++) {
+        const px = dp.getX(i);
+        dp.setZ(i, dp.getZ(i) + px * px * 0.08);
+      }
+      driftwoodGeo.computeVertexNormals();
+    }
+    const driftwoodColors = [
+      new THREE.Color("#a89882"),
+      new THREE.Color("#8f7e69"),
+      new THREE.Color("#bfb29d"),
+    ];
+    const driftwoodMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.94, flatShading: true });
+    const driftwoodIM = new THREE.InstancedMesh(driftwoodGeo, driftwoodMat, MAX_DRIFTWOOD);
+    driftwoodIM.count = 0;
+    driftwoodIM.frustumCulled = false;
+    scene.add(driftwoodIM);
 
     function createPortMesh() {
       const g = new THREE.Group();
@@ -1560,7 +1755,7 @@
     validRing.renderOrder = 6;
     scene.add(validRing);
 
-    const zoneRingGeo = new THREE.RingGeometry(SHIP_ZONE_RADIUS - 0.55, SHIP_ZONE_RADIUS, 64);
+    const zoneRingGeo = new THREE.RingGeometry(SHIP_ZONE_RADIUS - 0.95, SHIP_ZONE_RADIUS, 96);
     zoneRingGeo.rotateX(-Math.PI / 2);
     const zoneRingMat = new THREE.MeshBasicMaterial({ color: "#9ee8ff", transparent: true, opacity: 0.5, depthTest: false, side: THREE.DoubleSide });
     const zoneRings = [];
@@ -1705,104 +1900,327 @@
     function classifyTree(slot) {
       if (isNearPort(slot.x, slot.z, 7.2)) return null;
       const h = sampleHeight(slot.x, slot.z);
-      if (h < 0.75) return null;
-      const r = 1.6;
+      // Strictly never spawn palm trees on beach sand (sand completely ends below h = 3.55 even with biome noise)
+      if (h < 3.65) return null;
+      const r = 1.8;
       const minN = Math.min(
         sampleHeight(slot.x - r, slot.z),
         sampleHeight(slot.x + r, slot.z),
         sampleHeight(slot.x, slot.z - r),
         sampleHeight(slot.x, slot.z + r)
       );
-      if (minN < 0.15) return null;
+      if (minN < 3.15) return null;
 
-      // 2x density scaling with elevation
-      if (h < 3.4) return slot.chance < 0.56 ? "palm" : null;
-      if (h < 7.2) return slot.chance < 0.80 ? "palm" : null;
-      if (h < 11.2) return slot.chance < 0.95 ? "palm" : null;
-      return slot.chance < 0.995 ? "palm" : null;
+      // Dense tropical palm groves that thicken with elevation
+      if (h < 6.8) return slot.chance < 0.62 ? "palm" : null;
+      if (h < 10.6) return slot.chance < 0.86 ? "palm" : null;
+      return slot.chance < 0.99 ? "palm" : null;
     }
 
-    // --- Scattered 3D Boulders & Rocks (never on sand: h >= 3.8) ---
-    const ROCK_CELLS = 110;
-    const rocks = new Map();
-    const rockGroup = new THREE.Group();
-    scene.add(rockGroup);
-    let rockSlots = [];
+    // --- GPU-Instanced Boulders & Random Tropical Nature Props (lazy cell spawning) ---
+    const ROCK_CELLS = 160;
+    const GRASS_CELLS = 240;
+    const BUSH_CELLS = 195;
+    const FLOWER_CELLS = 175;
+    const DRIFT_CELLS = 115;
 
-    function rebuildRockSlots() {
-      rockSlots = new Array(ROCK_CELLS * ROCK_CELLS);
-      for (let cz = 0; cz < ROCK_CELLS; cz++) {
-        for (let cx = 0; cx < ROCK_CELLS; cx++) {
-          const jx = (hash2(cx + 41, cz + 7) - 0.5) * 0.78;
-          const jz = (hash2(cx + 9, cz + 53) - 0.5) * 0.78;
-          const x = ((cx + 0.5 + jx) / ROCK_CELLS - 0.5) * (WORLD_SIZE - 10);
-          const z = ((cz + 0.5 + jz) / ROCK_CELLS - 0.5) * (WORLD_SIZE - 10);
-          rockSlots[cz * ROCK_CELLS + cx] = {
-            key: `${cx},${cz}`,
-            cx,
-            cz,
-            x,
-            z,
-            seed: hash2(cx * 5 + 19, cz * 7 + 23),
-            scaleBase: 0.72 + hash2(cx + 83, cz + 37) * 0.88,
-            chance: hash2(cx + 101, cz + 47),
-            isLarge: hash2(cx + 13, cz + 97) > 0.55,
-          };
+    const boulders = new Map();
+    const grassTufts = new Map();
+    const bushes = new Map();
+    const flowers = new Map();
+    const driftwoods = new Map();
+    let natureDirty = false;
+
+    function getNatureSlot(cx, cz, cells, span, salt) {
+      const jx = (hash2(cx + salt * 7, cz + salt * 13) - 0.5) * 0.78;
+      const jz = (hash2(cx + salt * 19 + 5, cz + salt * 23 + 11) - 0.5) * 0.78;
+      const x = ((cx + 0.5 + jx) / cells - 0.5) * span;
+      const z = ((cz + 0.5 + jz) / cells - 0.5) * span;
+      return {
+        key: `${cx},${cz}`,
+        x,
+        z,
+        seed: hash2(cx * 5 + salt * 31 + 3, cz * 7 + salt * 17 + 9),
+        chance: hash2(cx + salt * 41 + 17, cz + salt * 53 + 29),
+        sizeRoll: hash2(cx + salt * 67 + 7, cz + salt * 79 + 13),
+      };
+    }
+
+    function syncNatureInstances() {
+      // 1. Boulders & dramatic rocky outcrops (bigger, denser, plus natural companion rocks)
+      let bIdx = 0;
+      for (const [, b] of boulders) {
+        if (bIdx >= MAX_BOULDERS) break;
+        const sc = b.scale * b.scaleBase;
+        if (sc < 0.03) continue;
+        const seed = b.seed;
+        const sx = sc * (0.85 + prand(seed, 1) * 0.52);
+        const sy = sc * (0.68 + prand(seed, 2) * 0.54);
+        const sz = sc * (0.85 + prand(seed, 3) * 0.52);
+        const yaw = prand(seed, 4) * Math.PI * 2;
+        const tiltX = (prand(seed, 5) - 0.5) * 0.42;
+        const tiltZ = (prand(seed, 6) - 0.5) * 0.42;
+        const col = boulderColors[Math.floor(prand(seed, 7) * boulderColors.length)];
+
+        _pos.set(b.x, b.y - 0.35 * sy, b.z);
+        _euler.set(tiltX, yaw, tiltZ);
+        _quat.setFromEuler(_euler);
+        _scale.set(sx, sy, sz);
+        _matT.compose(_pos, _quat, _scale);
+        boulderIM.setMatrixAt(bIdx, _matT);
+        boulderIM.setColorAt(bIdx, col);
+        bIdx++;
+
+        // Add 1–2 smaller tucked companion stones around larger boulders for rocky clusters
+        if (b.isOutcrop) {
+          const extras = prand(seed, 8) > 0.45 ? 2 : 1;
+          for (let e = 0; e < extras && bIdx < MAX_BOULDERS; e++) {
+            const ang = yaw + 1.3 + e * 2.25 + prand(seed, 10 + e) * 0.9;
+            const dist = (0.85 + prand(seed, 14 + e) * 0.65) * Math.max(sx, sz) * 1.15;
+            const ex = b.x + Math.cos(ang) * dist;
+            const ez = b.z + Math.sin(ang) * dist;
+            const eh = sampleHeight(ex, ez);
+            if (eh < 3.65) continue;
+            const cSc = sc * (0.38 + prand(seed, 18 + e) * 0.30);
+            _pos.set(ex, eh - 0.28 * cSc, ez);
+            _euler.set((prand(seed, 22 + e) - 0.5) * 0.5, prand(seed, 26 + e) * Math.PI * 2, (prand(seed, 30 + e) - 0.5) * 0.5);
+            _quat.setFromEuler(_euler);
+            _scale.set(cSc * 1.12, cSc * 0.78, cSc * 0.95);
+            _matT.compose(_pos, _quat, _scale);
+            boulderIM.setMatrixAt(bIdx, _matT);
+            const col2 = boulderColors[Math.floor(prand(seed, 34 + e) * boulderColors.length)];
+            boulderIM.setColorAt(bIdx, col2);
+            bIdx++;
+          }
         }
       }
+      boulderIM.count = bIdx;
+      boulderIM.instanceMatrix.needsUpdate = true;
+      if (boulderIM.instanceColor) boulderIM.instanceColor.needsUpdate = true;
+
+      // 2. Swaying high grass tufts
+      let gIdx = 0;
+      for (const [, g] of grassTufts) {
+        if (gIdx >= MAX_GRASS) break;
+        const sc = g.scale * g.scaleBase;
+        if (sc < 0.03) continue;
+        const seed = g.seed;
+        const yaw = prand(seed, 1) * Math.PI * 2;
+        const hMul = 0.80 + prand(seed, 2) * 0.65;
+        const wMul = 0.85 + prand(seed, 3) * 0.45;
+        const col = grassColors[Math.floor(prand(seed, 4) * grassColors.length)];
+
+        _pos.set(g.x, g.y - 0.10, g.z);
+        _euler.set((prand(seed, 5) - 0.5) * 0.14, yaw, (prand(seed, 6) - 0.5) * 0.14);
+        _quat.setFromEuler(_euler);
+        _scale.set(sc * wMul, sc * hMul, sc * wMul);
+        _matT.compose(_pos, _quat, _scale);
+        grassIM.setMatrixAt(gIdx, _matT);
+        grassIM.setColorAt(gIdx, col);
+        gIdx++;
+
+        // Lush double-clump on taller meadow tufts
+        if (g.scaleBase > 1.25 && gIdx < MAX_GRASS) {
+          const ang = yaw + 1.1;
+          const ox = g.x + Math.cos(ang) * 0.65;
+          const oz = g.z + Math.sin(ang) * 0.65;
+          const oh = sampleHeight(ox, oz);
+          if (oh >= 3.60) {
+            _pos.set(ox, oh - 0.10, oz);
+            _euler.set(0, yaw + 0.85, 0);
+            _quat.setFromEuler(_euler);
+            _scale.set(sc * 0.82, sc * hMul * 0.84, sc * 0.82);
+            _matT.compose(_pos, _quat, _scale);
+            grassIM.setMatrixAt(gIdx, _matT);
+            const col2 = grassColors[Math.floor(prand(seed, 8) * grassColors.length)];
+            grassIM.setColorAt(gIdx, col2);
+            gIdx++;
+          }
+        }
+      }
+      grassIM.count = gIdx;
+      grassIM.instanceMatrix.needsUpdate = true;
+      if (grassIM.instanceColor) grassIM.instanceColor.needsUpdate = true;
+
+      // 3. Low tropical ferns & island bushes
+      let fIdx = 0;
+      for (const [, f] of bushes) {
+        if (fIdx >= MAX_BUSHES) break;
+        const sc = f.scale * f.scaleBase;
+        if (sc < 0.03) continue;
+        const seed = f.seed;
+        const yaw = prand(seed, 1) * Math.PI * 2;
+        const col = bushColors[Math.floor(prand(seed, 2) * bushColors.length)];
+        _pos.set(f.x, f.y - 0.08, f.z);
+        _euler.set((prand(seed, 3) - 0.5) * 0.18, yaw, (prand(seed, 4) - 0.5) * 0.18);
+        _quat.setFromEuler(_euler);
+        _scale.set(sc * (0.9 + prand(seed, 5) * 0.35), sc * (0.85 + prand(seed, 6) * 0.40), sc * (0.9 + prand(seed, 7) * 0.35));
+        _matT.compose(_pos, _quat, _scale);
+        bushIM.setMatrixAt(fIdx, _matT);
+        bushIM.setColorAt(fIdx, col);
+        fIdx++;
+      }
+      bushIM.count = fIdx;
+      bushIM.instanceMatrix.needsUpdate = true;
+      if (bushIM.instanceColor) bushIM.instanceColor.needsUpdate = true;
+
+      // 4. Tropical hibiscus / wild flowers
+      let flIdx = 0;
+      for (const [, fl] of flowers) {
+        if (flIdx >= MAX_FLOWERS) break;
+        const sc = fl.scale * fl.scaleBase;
+        if (sc < 0.03) continue;
+        const seed = fl.seed;
+        const yaw = prand(seed, 1) * Math.PI * 2;
+        const col = flowerColors[Math.floor(prand(seed, 2) * flowerColors.length)];
+        _pos.set(fl.x, fl.y - 0.05, fl.z);
+        _euler.set(0, yaw, 0);
+        _quat.setFromEuler(_euler);
+        _scale.setScalar(sc);
+        _matT.compose(_pos, _quat, _scale);
+        flowerIM.setMatrixAt(flIdx, _matT);
+        flowerIM.setColorAt(flIdx, col);
+        flIdx++;
+      }
+      flowerIM.count = flIdx;
+      flowerIM.instanceMatrix.needsUpdate = true;
+      if (flowerIM.instanceColor) flowerIM.instanceColor.needsUpdate = true;
+
+      // 5. Coastal driftwood logs on dry sandy beaches
+      let dIdx = 0;
+      for (const [, dw] of driftwoods) {
+        if (dIdx >= MAX_DRIFTWOOD) break;
+        const sc = dw.scale * dw.scaleBase;
+        if (sc < 0.03) continue;
+        const seed = dw.seed;
+        const yaw = prand(seed, 1) * Math.PI * 2;
+        const col = driftwoodColors[Math.floor(prand(seed, 2) * driftwoodColors.length)];
+        _pos.set(dw.x, dw.y + 0.04, dw.z);
+        _euler.set((prand(seed, 3) - 0.5) * 0.14, yaw, (prand(seed, 4) - 0.5) * 0.14);
+        _quat.setFromEuler(_euler);
+        _scale.set(sc * (0.85 + prand(seed, 5) * 0.55), sc * 0.9, sc * 0.9);
+        _matT.compose(_pos, _quat, _scale);
+        driftwoodIM.setMatrixAt(dIdx, _matT);
+        driftwoodIM.setColorAt(dIdx, col);
+        dIdx++;
+      }
+      driftwoodIM.count = dIdx;
+      driftwoodIM.instanceMatrix.needsUpdate = true;
+      if (driftwoodIM.instanceColor) driftwoodIM.instanceColor.needsUpdate = true;
+
+      natureDirty = false;
     }
 
-    function updateRocksNear(wx, wz, radius) {
-      const m = radius + 6.0;
-      const minCX = Math.max(0, Math.floor((((wx - m) / (WORLD_SIZE - 10)) + 0.5) * ROCK_CELLS));
-      const maxCX = Math.min(ROCK_CELLS - 1, Math.ceil((((wx + m) / (WORLD_SIZE - 10)) + 0.5) * ROCK_CELLS));
-      const minCZ = Math.max(0, Math.floor((((wz - m) / (WORLD_SIZE - 10)) + 0.5) * ROCK_CELLS));
-      const maxCZ = Math.min(ROCK_CELLS - 1, Math.ceil((((wz + m) / (WORLD_SIZE - 10)) + 0.5) * ROCK_CELLS));
+    function updateLayerNear(wx, wz, radius, cells, span, salt, map, maxEntries, evalFn) {
+      const m = radius + 6.5;
+      const minCX = Math.max(0, Math.floor((((wx - m) / span) + 0.5) * cells));
+      const maxCX = Math.min(cells - 1, Math.ceil((((wx + m) / span) + 0.5) * cells));
+      const minCZ = Math.max(0, Math.floor((((wz - m) / span) + 0.5) * cells));
+      const maxCZ = Math.min(cells - 1, Math.ceil((((wz + m) / span) + 0.5) * cells));
 
       for (let cz = minCZ; cz <= maxCZ; cz++) {
         for (let cx = minCX; cx <= maxCX; cx++) {
-          const slot = rockSlots[cz * ROCK_CELLS + cx];
-          if (!slot) continue;
-          const existing = rocks.get(slot.key);
-
-          // Keep strictly off sand (sand ends around h = 3.1, earth/grass begins > 3.4)
-          const h = sampleHeight(slot.x, slot.z);
-          const nearPort = isNearPort(slot.x, slot.z, 7.6);
-          const prob = h > 9.5 ? 0.30 : 0.19;
-          const valid = h >= 3.8 && !nearPort && slot.chance < prob;
-
-          if (valid) {
+          const slot = getNatureSlot(cx, cz, cells, span, salt);
+          const existing = map.get(slot.key);
+          const info = evalFn(slot);
+          if (info) {
             if (!existing) {
-              const mesh = createBoulderMesh(slot.seed, slot.isLarge);
-              mesh.position.set(slot.x, h - 0.35 * slot.scaleBase, slot.z);
-              mesh.scale.setScalar(0.01);
-              rockGroup.add(mesh);
-              rocks.set(slot.key, {
-                ...slot,
-                mesh,
-                scale: 0.01,
-                alive: true,
-              });
+              if (map.size < maxEntries) {
+                map.set(slot.key, {
+                  ...slot,
+                  ...info,
+                  scale: 0.01,
+                  alive: true,
+                });
+                natureDirty = true;
+              }
             } else {
               existing.alive = true;
-              existing.mesh.position.y = h - 0.35 * slot.scaleBase;
+              if (Math.abs(existing.y - info.y) > 0.01) {
+                existing.y = info.y;
+                natureDirty = true;
+              }
             }
           } else if (existing) {
             existing.alive = false;
+            natureDirty = true;
           }
         }
       }
     }
 
+    function updateNatureNear(wx, wz, radius) {
+      const span = WORLD_SIZE - 10;
+
+      // 1. Bigger & denser boulders/outcrops (strictly off sand: h >= 3.75, neighbors >= 3.20)
+      updateLayerNear(wx, wz, radius, ROCK_CELLS, span, 11, boulders, 9000, (slot) => {
+        const h = sampleHeight(slot.x, slot.z);
+        if (h < 3.75) return null;
+        if (isNearPort(slot.x, slot.z, 7.8)) return null;
+        const prob = h > 9.0 ? 0.52 : 0.34;
+        if (slot.chance >= prob) return null;
+        const r = 1.6;
+        const minN = Math.min(
+          sampleHeight(slot.x - r, slot.z),
+          sampleHeight(slot.x + r, slot.z),
+          sampleHeight(slot.x, slot.z - r),
+          sampleHeight(slot.x, slot.z + r)
+        );
+        if (minN < 3.20) return null;
+        const isOutcrop = slot.sizeRoll > 0.78;
+        const scaleBase = isOutcrop
+          ? 2.25 + (slot.sizeRoll - 0.78) * 6.5 // 2.25 .. 3.68 dramatic outcrops
+          : 1.05 + slot.sizeRoll * 1.45;        // 1.05 .. 2.18 solid boulders
+        return { y: h, scaleBase, isOutcrop };
+      });
+
+      // 2. Wild high grass tufts in natural meadow patches (strictly off sand)
+      updateLayerNear(wx, wz, radius, GRASS_CELLS, span, 23, grassTufts, 18000, (slot) => {
+        const h = sampleHeight(slot.x, slot.z);
+        if (h < 3.65 || h > 15.8) return null;
+        if (isNearPort(slot.x, slot.z, 7.2)) return null;
+        const patch = 0.5 + 0.5 * Math.sin(slot.x * 0.085 + Math.cos(slot.z * 0.075) * 1.4) * Math.cos(slot.z * 0.09 - slot.x * 0.03);
+        const prob = 0.22 + patch * 0.54;
+        if (slot.chance >= prob) return null;
+        return { y: h, scaleBase: 0.78 + slot.sizeRoll * 0.92 };
+      });
+
+      // 3. Low tropical ferns & island bushes (strictly off sand)
+      updateLayerNear(wx, wz, radius, BUSH_CELLS, span, 37, bushes, MAX_BUSHES, (slot) => {
+        const h = sampleHeight(slot.x, slot.z);
+        if (h < 3.70) return null;
+        if (isNearPort(slot.x, slot.z, 7.4)) return null;
+        const prob = h > 8.0 ? 0.48 : 0.34;
+        if (slot.chance >= prob) return null;
+        return { y: h, scaleBase: 0.76 + slot.sizeRoll * 0.85 };
+      });
+
+      // 4. Tropical wild flowers nestled on sunny green slopes
+      updateLayerNear(wx, wz, radius, FLOWER_CELLS, span, 53, flowers, MAX_FLOWERS, (slot) => {
+        const h = sampleHeight(slot.x, slot.z);
+        if (h < 4.10 || h > 12.2) return null;
+        if (isNearPort(slot.x, slot.z, 7.2)) return null;
+        if (slot.chance >= 0.22) return null;
+        return { y: h, scaleBase: 0.82 + slot.sizeRoll * 0.65 };
+      });
+
+      // 5. Sun-bleached coastal driftwood on dry beach sand only
+      updateLayerNear(wx, wz, radius, DRIFT_CELLS, span, 71, driftwoods, MAX_DRIFTWOOD, (slot) => {
+        const h = sampleHeight(slot.x, slot.z);
+        if (h < 0.65 || h > 2.35) return null;
+        if (isNearPort(slot.x, slot.z, 9.0)) return null;
+        if (slot.chance >= 0.11) return null;
+        return { y: h, scaleBase: 0.78 + slot.sizeRoll * 0.68 };
+      });
+    }
+
     function hasSpaceForTree(slot) {
       const h = sampleHeight(slot.x, slot.z);
-      const minDist = h < 3.4
-        ? 4.8
-        : h < 7.2
-          ? 3.2
-          : h < 11.2
-            ? 2.2
-            : 1.55;
+      const minDist = h < 6.8
+        ? 4.0
+        : h < 10.6
+          ? 2.5
+          : 1.6;
       const minSq = minDist * minDist;
       for (let cz = Math.max(0, slot.cz - 2); cz <= Math.min(TREE_CELLS - 1, slot.cz + 2); cz++) {
         for (let cx = Math.max(0, slot.cx - 2); cx <= Math.min(TREE_CELLS - 1, slot.cx + 2); cx++) {
@@ -1818,7 +2236,7 @@
     }
 
     function updateTreesNear(wx, wz, radius) {
-      updateRocksNear(wx, wz, radius);
+      updateNatureNear(wx, wz, radius);
       const m = radius + 6.0;
       const minCX = Math.max(0, Math.floor((((wx - m) / (WORLD_SIZE - 8)) + 0.5) * TREE_CELLS));
       const maxCX = Math.min(TREE_CELLS - 1, Math.ceil((((wx + m) / (WORLD_SIZE - 8)) + 0.5) * TREE_CELLS));
@@ -1942,8 +2360,12 @@
 
       trees.clear();
       syncPalmInstances();
-      for (const [, r] of rocks) rockGroup.remove(r.mesh);
-      rocks.clear();
+      boulders.clear();
+      grassTufts.clear();
+      bushes.clear();
+      flowers.clear();
+      driftwoods.clear();
+      syncNatureInstances();
       for (const p of ports) portsGroup.remove(p.mesh);
       ports.length = 0;
       for (const s of ships) shipsGroup.remove(s.mesh);
@@ -1952,7 +2374,6 @@
       zoneRings.length = 0;
 
       updateShipButton();
-      rebuildRockSlots();
 
       camState.target.set(0, 0, 0);
       camState.distance = 135;
@@ -2154,15 +2575,20 @@
         scene.add(ring);
         zoneRings.push(ring);
 
-        // Clear nearby trees & boulders overlapping dock
+        // Clear nearby trees, boulders & nature props overlapping dock
         for (const [, t] of trees) {
           if (Math.hypot(t.x - d.x, t.z - d.z) < 7.5) {
             t.alive = false;
             palmsDirty = true;
           }
         }
-        for (const [, r] of rocks) {
-          if (Math.hypot(r.x - d.x, r.z - d.z) < 7.8) r.alive = false;
+        for (const map of [boulders, grassTufts, bushes, flowers, driftwoods]) {
+          for (const [, item] of map) {
+            if (Math.hypot(item.x - d.x, item.z - d.z) < 8.4) {
+              item.alive = false;
+              natureDirty = true;
+            }
+          }
         }
         showToast("Dock built! Drag pirate ships nearby");
       } else if (d.kind === "ship" && ships.length < MAX_SHIPS) {
@@ -2405,22 +2831,28 @@
       for (const k of toRemove) trees.delete(k);
       if (palmsDirty) syncPalmInstances();
 
-      // Animate inland 3D boulders popping in / shrinking out cleanly
-      const rocksToRemove = [];
-      for (const [k, rock] of rocks) {
-        if (rock.alive) {
-          rock.scale += (1 - rock.scale) * Math.min(1, dt * 8.5);
-        } else {
-          rock.scale -= rock.scale * Math.min(1, dt * 10.5);
-          if (rock.scale < 0.03) {
-            rockGroup.remove(rock.mesh);
-            rocksToRemove.push(k);
-            continue;
+      // Animate instanced boulders & tropical nature props popping in / shrinking out cleanly
+      for (const map of [boulders, grassTufts, bushes, flowers, driftwoods]) {
+        const rem = [];
+        for (const [k, item] of map) {
+          if (item.alive) {
+            if (item.scale < 0.998) {
+              item.scale += (1 - item.scale) * Math.min(1, dt * 8.5);
+              if (item.scale > 0.998) item.scale = 1;
+              natureDirty = true;
+            }
+          } else {
+            item.scale -= item.scale * Math.min(1, dt * 10.5);
+            natureDirty = true;
+            if (item.scale < 0.03) {
+              rem.push(k);
+              continue;
+            }
           }
         }
-        rock.mesh.scale.setScalar(rock.scale * rock.scaleBase);
+        for (const k of rem) map.delete(k);
       }
-      for (const k of rocksToRemove) rocks.delete(k);
+      if (natureDirty) syncNatureInstances();
 
       // Animate pirate ships gently bobbing on the 3D waves with fluttering flags
       for (const s of ships) {
