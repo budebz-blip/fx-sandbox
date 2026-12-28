@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Terrain Creator</title>
+  <title>3D Terrain Creator</title>
   <style>
     * {
       box-sizing: border-box;
@@ -15,14 +15,14 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #072838;
+      background: #0d3a52;
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
-    canvas {
+    #viewport {
       position: fixed;
       inset: 0;
       width: 100%;
@@ -31,25 +31,21 @@
       touch-action: none;
     }
 
-    #overlay {
-      pointer-events: none;
-    }
-
     .toolbar {
       position: fixed;
       left: 50%;
-      bottom: max(16px, env(safe-area-inset-bottom, 16px));
+      bottom: max(14px, env(safe-area-inset-bottom, 14px));
       transform: translateX(-50%);
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 8px 12px;
+      gap: 7px;
+      padding: 7px 11px;
       border-radius: 999px;
-      background: rgba(8, 26, 36, 0.72);
+      background: rgba(8, 26, 38, 0.74);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
       color: #eef6f9;
       z-index: 10;
     }
@@ -57,19 +53,20 @@
     .btn {
       appearance: none;
       border: 1px solid transparent;
-      background: rgba(255, 255, 255, 0.08);
-      color: #dbeaf0;
+      background: rgba(255, 255, 255, 0.09);
+      color: #dcebf2;
       font-size: 13px;
       font-weight: 600;
-      padding: 7px 13px;
+      padding: 7px 12px;
       border-radius: 999px;
       cursor: pointer;
       transition: background 0.15s, color 0.15s, border-color 0.15s;
       white-space: nowrap;
+      touch-action: manipulation;
     }
 
-    .btn:hover {
-      background: rgba(255, 255, 255, 0.16);
+    .btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.18);
     }
 
     .btn.active {
@@ -78,54 +75,9 @@
       border-color: rgba(255, 255, 255, 0.35);
     }
 
-    .btn.reset {
-      background: rgba(220, 90, 75, 0.22);
-      color: #ffd6d1;
-    }
-
-    .btn.reset:hover {
-      background: rgba(220, 90, 75, 0.36);
-    }
-
-    .sep {
-      width: 1px;
-      height: 20px;
-      background: rgba(255, 255, 255, 0.18);
-      margin: 0 2px;
-    }
-
-    .size-wrap {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      color: rgba(238, 246, 249, 0.85);
-      padding: 0 4px;
-    }
-
-    input[type="range"] {
-      width: 78px;
-      accent-color: #e6c37a;
-      cursor: pointer;
-    }
-
-    .hint {
-      position: fixed;
-      top: max(14px, env(safe-area-inset-top, 14px));
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(8, 26, 36, 0.56);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      color: rgba(240, 249, 255, 0.9);
-      font-size: 12.5px;
-      letter-spacing: 0.01em;
-      pointer-events: none;
-      transition: opacity 0.6s ease;
-      z-index: 10;
-      white-space: nowrap;
+    .btn.orbit.active {
+      background: #7fd1e8;
+      color: #0b2430;
     }
 
     .btn.drag {
@@ -133,7 +85,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 6px 10px;
+      padding: 5px 10px;
       background: rgba(125, 195, 225, 0.18);
       color: #e6f6ff;
       border-color: rgba(155, 215, 240, 0.28);
@@ -148,22 +100,24 @@
       pointer-events: none;
     }
 
-    .btn.drag:hover:not(:disabled) {
-      background: rgba(125, 195, 225, 0.30);
-    }
-
-    .btn.drag:active:not(:disabled) {
-      cursor: grabbing;
-    }
-
     .btn.drag.ship {
-      background: rgba(58, 44, 38, 0.65);
+      background: rgba(58, 44, 38, 0.68);
       color: #f6e7d4;
-      border-color: rgba(230, 195, 122, 0.35);
+      border-color: rgba(230, 195, 122, 0.36);
     }
 
-    .btn.drag.ship:hover:not(:disabled) {
-      background: rgba(88, 62, 48, 0.80);
+    .btn.reset {
+      background: rgba(220, 90, 75, 0.24);
+      color: #ffd6d1;
+    }
+
+    .btn.reset:hover {
+      background: rgba(220, 90, 75, 0.38);
+    }
+
+    .btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
     }
 
     .count-badge {
@@ -176,15 +130,50 @@
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
-      background: rgba(230, 195, 122, 0.92);
+      background: rgba(230, 195, 122, 0.94);
       color: #1e1915;
       line-height: 1;
       pointer-events: none;
     }
 
-    .btn:disabled {
-      opacity: 0.42;
-      cursor: not-allowed;
+    .sep {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.18);
+      margin: 0 1px;
+    }
+
+    .size-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: rgba(238, 246, 249, 0.85);
+      padding: 0 2px;
+    }
+
+    input[type="range"] {
+      width: 72px;
+      accent-color: #e6c37a;
+      cursor: pointer;
+    }
+
+    .hint {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top, 12px));
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(8, 26, 38, 0.56);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(240, 249, 255, 0.92);
+      font-size: 12.5px;
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+      z-index: 10;
+      white-space: nowrap;
     }
 
     .hint.hidden {
@@ -193,21 +182,21 @@
 
     .toast {
       position: fixed;
-      top: max(54px, env(safe-area-inset-top, 54px));
+      top: max(50px, env(safe-area-inset-top, 50px));
       left: 50%;
       transform: translateX(-50%);
       padding: 6px 14px;
       border-radius: 999px;
-      background: rgba(22, 16, 14, 0.78);
+      background: rgba(20, 16, 14, 0.82);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 210, 175, 0.25);
+      border: 1px solid rgba(255, 210, 175, 0.28);
       color: #ffe9d2;
       font-size: 12px;
       font-weight: 500;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 0.25s ease;
+      transition: opacity 0.22s ease;
       z-index: 12;
       white-space: nowrap;
     }
@@ -216,21 +205,21 @@
       opacity: 1;
     }
 
-    @media (max-width: 640px) {
+    @media (max-width: 700px) {
       .toolbar {
         flex-wrap: wrap;
         justify-content: center;
-        max-width: calc(100vw - 18px);
+        max-width: calc(100vw - 16px);
         border-radius: 20px;
         gap: 6px;
-        padding: 7px 10px;
+        padding: 7px 9px;
       }
       .btn {
         font-size: 12px;
         padding: 6px 10px;
       }
       input[type="range"] {
-        width: 58px;
+        width: 54px;
       }
       .sep {
         display: none;
@@ -239,50 +228,44 @@
   </style>
 </head>
 <body>
-  <canvas id="gl"></canvas>
-  <canvas id="overlay"></canvas>
+  <canvas id="viewport"></canvas>
 
-  <div id="hint" class="hint">Draw to raise terrain · Pinch or scroll to zoom</div>
+  <div id="hint" class="hint">Draw to raise 3D islands · Orbit button or right-drag to tilt · Pinch/scroll to zoom</div>
   <div id="toast" class="toast"></div>
 
-  <div class="toolbar" role="toolbar" aria-label="Terrain controls">
+  <div class="toolbar" role="toolbar" aria-label="3D terrain controls">
     <button id="btnRaise" class="btn active" type="button">Raise</button>
     <button id="btnLower" class="btn" type="button">Lower</button>
+    <button id="btnOrbit" class="btn orbit" type="button" title="Orbit and tilt camera with one finger">Orbit</button>
     <div class="sep"></div>
     <label class="size-wrap" for="brushSize">
       <span>Size</span>
-      <input id="brushSize" type="range" min="18" max="90" value="44" />
+      <input id="brushSize" type="range" min="4" max="24" value="10" step="0.5" />
     </label>
     <div class="sep"></div>
     <button id="btnPort" class="btn drag" type="button" aria-label="Drag dock onto an island shoreline" title="Drag onto an island shoreline">
       <svg viewBox="0 0 28 28" aria-hidden="true">
-        <!-- Wooden T-pier -->
         <rect x="10" y="9" width="14" height="10" rx="1.2" fill="#9c6638" stroke="#472b15" stroke-width="1.3"/>
         <line x1="14" y1="9.5" x2="14" y2="18.5" stroke="#4f2f16" stroke-width="1"/>
         <line x1="18" y1="9.5" x2="18" y2="18.5" stroke="#4f2f16" stroke-width="1"/>
         <rect x="21" y="5" width="4.5" height="18" rx="1.2" fill="#8b5930" stroke="#472b15" stroke-width="1.3"/>
-        <!-- Mooring bollards -->
         <circle cx="15" cy="8.2" r="1.5" fill="#3f2614"/>
         <circle cx="15" cy="19.8" r="1.5" fill="#3f2614"/>
         <circle cx="23.2" cy="5.8" r="1.4" fill="#3f2614"/>
         <circle cx="23.2" cy="22.2" r="1.4" fill="#3f2614"/>
-        <!-- Dockhouse with terracotta roof -->
         <rect x="2.5" y="6" width="9.5" height="16" rx="1.4" fill="#c4513f" stroke="#4d261d" stroke-width="1.3"/>
         <line x1="7.2" y1="6.8" x2="7.2" y2="21.2" stroke="#eb8f7c" stroke-width="1.5"/>
       </svg>
     </button>
     <button id="btnShip" class="btn drag ship" type="button" aria-label="Drag pirate ship into water near dock" title="Drag into water close to a port">
       <svg viewBox="0 0 28 28" aria-hidden="true">
-        <!-- Bowsprit & curved hull -->
         <line x1="20" y1="14" x2="26.5" y2="14" stroke="#7d5230" stroke-width="2" stroke-linecap="round"/>
         <path d="M22.5 14 Q16 7.5 6.5 9.2 L3.5 11 L3.5 17 L6.5 18.8 Q16 20.5 22.5 14 Z" fill="#4f321d" stroke="#1e120a" stroke-width="1.3"/>
         <path d="M19.5 14 Q14.5 9.6 7.5 10.8 L5.5 12 L5.5 16 L7.5 17.2 Q14.5 18.4 19.5 14 Z" fill="#8b5d38"/>
-        <!-- Sails -->
         <path d="M9.5 8.8 Q13.5 14 9.5 19.2 Q11.2 14 9.5 8.8 Z" fill="#e6d9c4" stroke="#5b4630" stroke-width="0.9"/>
         <path d="M15.2 8 Q19.8 14 15.2 20 Q17.2 14 15.2 8 Z" fill="#f5ede0" stroke="#5b4630" stroke-width="0.9"/>
         <line x1="9.5" y1="8.4" x2="9.5" y2="19.6" stroke="#2d1a0e" stroke-width="1.3" stroke-linecap="round"/>
         <line x1="15.2" y1="7.6" x2="15.2" y2="20.4" stroke="#2d1a0e" stroke-width="1.4" stroke-linecap="round"/>
-        <!-- Black pirate pennant -->
         <polygon points="15.2,14 9.6,12 10.6,14 9.4,16" fill="#171412"/>
         <circle cx="12.6" cy="14" r="0.85" fill="#f5f1e8"/>
       </svg>
@@ -295,143 +278,209 @@
     <button id="btnReset" class="btn reset" type="button">Reset</button>
   </div>
 
-  <script>
-    (() => {
-      const glCanvas = document.getElementById("gl");
-      const overlayCanvas = document.getElementById("overlay");
-      const octx = overlayCanvas.getContext("2d");
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
-      const hintEl = document.getElementById("hint");
-      const toastEl = document.getElementById("toast");
-      const btnRaise = document.getElementById("btnRaise");
-      const btnPort = document.getElementById("btnPort");
-      const btnShip = document.getElementById("btnShip");
-      const shipCountEl = document.getElementById("shipCount");
-      const btnZoomOut = document.getElementById("btnZoomOut");
-      const btnZoomIn = document.getElementById("btnZoomIn");
-      const btnLower = document.getElementById("btnLower");
-      const brushSizeInput = document.getElementById("brushSize");
-      const btnReset = document.getElementById("btnReset");
+    const canvas = document.getElementById("viewport");
+    const hintEl = document.getElementById("hint");
+    const toastEl = document.getElementById("toast");
+    const btnRaise = document.getElementById("btnRaise");
+    const btnLower = document.getElementById("btnLower");
+    const btnOrbit = document.getElementById("btnOrbit");
+    const brushSizeInput = document.getElementById("brushSize");
+    const btnPort = document.getElementById("btnPort");
+    const btnShip = document.getElementById("btnShip");
+    const shipCountEl = document.getElementById("shipCount");
+    const btnZoomOut = document.getElementById("btnZoomOut");
+    const btnZoomIn = document.getElementById("btnZoomIn");
+    const btnReset = document.getElementById("btnReset");
 
-      // Elevation settings (increased height cap: 0..1.5, no snow)
-      const WATER_LEVEL = 0.28;
-      const MAX_HEIGHT = 1.50;
-      const MIN_HEIGHT = 0.02;
+    // --- World configuration ---
+    const WORLD_SIZE = 240;
+    const HALF_WORLD = WORLD_SIZE * 0.5;
+    const SEG = 180;
+    const GRID = SEG + 1;
+    const WATER_LEVEL = 0.0;
+    const MIN_HEIGHT = -7.0;
+    const MAX_HEIGHT = 20.0; // Taller 3D mountain/deep-forest height cap
 
-      // World covers 4x the previous total map area (2x width x 2x height), 100% paintable
-      const WORLD_SCALE = 6.0;
+    const MAX_SHIPS = 3;
+    const SHIP_ZONE_RADIUS = 22.0; // World units around a dock where ships can spawn (and ground can't be raised)
+    const MIN_SHIP_SEP = 5.4;
 
-      // Heightfield resolution (16-bit packed into RGBA R+G for silky-smooth contours)
-      const GRID_W = 1024;
-      const GRID_H = 1024;
-      const heightData = new Float32Array(GRID_W * GRID_H);
-      const texData = new Uint8Array(GRID_W * GRID_H * 4);
-      let heightDirty = true;
-      let fullDirty = true;
-      let dirtyMinY = GRID_H;
-      let dirtyMaxY = -1;
+    // --- Renderer ---
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
 
-      let vw = 1;
-      let vh = 1;
-      let dpr = 1;
+    // --- Scene & Sky ---
+    const scene = new THREE.Scene();
+    const SKY_HORIZON = new THREE.Color("#b8dff0");
+    scene.background = SKY_HORIZON;
+    scene.fog = new THREE.FogExp2("#b8dff0", 0.0022);
 
-      // Camera pan/zoom state (world UV in [0, 1]; zoom=1.0 shows 100% of paintable world)
-      const cam = {
-        zoom: WORLD_SCALE,
-        minZoom: 1.0,
-        maxZoom: 16.0,
-        x: 0.5 - 0.5 / WORLD_SCALE,
-        y: 0.5 - 0.5 / WORLD_SCALE,
-      };
-
-      function clampCam() {
-        cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom));
-        const span = 1 / cam.zoom;
-        cam.x = Math.max(0, Math.min(1 - span, cam.x));
-        cam.y = Math.max(0, Math.min(1 - span, cam.y));
-      }
-
-      function screenToUv(px, py) {
-        return {
-          u: cam.x + (px / vw) / cam.zoom,
-          v: cam.y + (py / vh) / cam.zoom,
-        };
-      }
-
-      function uvToScreen(u, v) {
-        return {
-          x: (u - cam.x) * cam.zoom * vw,
-          y: (v - cam.y) * cam.zoom * vh,
-        };
-      }
-
-      function zoomAt(screenX, screenY, newZoom) {
-        const anchor = screenToUv(screenX, screenY);
-        cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, newZoom));
-        cam.x = anchor.u - (screenX / vw) / cam.zoom;
-        cam.y = anchor.v - (screenY / vh) / cam.zoom;
-        clampCam();
-      }
-
-      // Tool state
-      let mode = 1; // 1 = raise, -1 = lower
-      let brushRadiusPx = Number(brushSizeInput.value);
-      let hasPainted = false;
-
-      // Multi-pointer tracking (1 pointer = paint, 2+ pointers = pinch zoom & pan)
-      const pointers = new Map();
-      const pointer = {
-        painting: false,
-        hovering: false,
-        hasMoved: false,
-        x: 0,
-        y: 0,
-        lastX: 0,
-        lastY: 0,
-      };
-      let pinchPrev = null; // { dist, midX, midY }
-
-      // --- WebGL setup ---
-      const gl = glCanvas.getContext("webgl", {
-        alpha: false,
-        antialias: false,
-        depth: false,
-        stencil: false,
-        preserveDrawingBuffer: false,
-      }) || glCanvas.getContext("experimental-webgl");
-
-      if (!gl) {
-        hintEl.textContent = "WebGL is required for the water & terrain shader.";
-        return;
-      }
-
-      const vertSrc = `
-        attribute vec2 aPos;
-        varying vec2 vUv;
+    const skyGeo = new THREE.SphereGeometry(520, 24, 16);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uTop: { value: new THREE.Color("#2b7cb3") },
+        uHorizon: { value: new THREE.Color("#bfe2f2") },
+        uBottom: { value: new THREE.Color("#0c3b57") },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
         void main() {
-          vUv = aPos * 0.5 + 0.5;
-          gl_Position = vec4(aPos, 0.0, 1.0);
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
         }
-      `;
+      `,
+      fragmentShader: `
+        uniform vec3 uTop;
+        uniform vec3 uHorizon;
+        uniform vec3 uBottom;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = normalize(vWorldPos).y;
+          vec3 col = h >= 0.0
+            ? mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.55))
+            : mix(uHorizon, uBottom, clamp(-h * 3.0, 0.0, 1.0));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-      const fragSrc = `
+    // --- Lights ---
+    const sunDir = new THREE.Vector3(-0.62, 0.72, 0.45).normalize();
+    const hemiLight = new THREE.HemisphereLight("#c9ebff", "#4f523a", 0.92);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight("#fff6e0", 1.55);
+    sunLight.position.copy(sunDir).multiplyScalar(140);
+    scene.add(sunLight);
+
+    // --- Camera (spherical orbit around target) ---
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 900);
+    const camState = {
+      target: new THREE.Vector3(0, 0, 0),
+      distance: 105,
+      minDist: 22,
+      maxDist: 280,
+      yaw: 0.42,
+      pitch: 0.88, // radians above horizon (slightly tilted top-down default)
+    };
+
+    function updateCamera() {
+      camState.distance = Math.max(camState.minDist, Math.min(camState.maxDist, camState.distance));
+      camState.pitch = Math.max(0.24, Math.min(1.48, camState.pitch));
+      const halfPan = HALF_WORLD * 0.92;
+      camState.target.x = Math.max(-halfPan, Math.min(halfPan, camState.target.x));
+      camState.target.z = Math.max(-halfPan, Math.min(halfPan, camState.target.z));
+
+      const cosP = Math.cos(camState.pitch);
+      camera.position.set(
+        camState.target.x + Math.sin(camState.yaw) * cosP * camState.distance,
+        camState.target.y + Math.sin(camState.pitch) * camState.distance,
+        camState.target.z + Math.cos(camState.yaw) * cosP * camState.distance
+      );
+      camera.lookAt(camState.target);
+    }
+    updateCamera();
+
+    // --- Heightfield Data & Packed 16-bit GPU Texture for Water Depth ---
+    const heightData = new Float32Array(GRID * GRID);
+    const heightTexBytes = new Uint8Array(GRID * GRID * 4);
+    const heightTex = new THREE.DataTexture(heightTexBytes, GRID, GRID, THREE.RGBAFormat, THREE.UnsignedByteType);
+    heightTex.magFilter = THREE.LinearFilter;
+    heightTex.minFilter = THREE.LinearFilter;
+    heightTex.wrapS = THREE.ClampToEdgeWrapping;
+    heightTex.wrapT = THREE.ClampToEdgeWrapping;
+    heightTex.needsUpdate = true;
+
+    let terrainDirty = false;
+    let dirtyMinX = GRID, dirtyMaxX = -1, dirtyMinZ = GRID, dirtyMaxZ = -1;
+
+    function packHeightCell(idx, h) {
+      const norm = Math.max(0, Math.min(1, (h - MIN_HEIGHT) / (MAX_HEIGHT - MIN_HEIGHT)));
+      const q = Math.round(norm * 65535);
+      heightTexBytes[idx * 4] = (q >> 8) & 255;
+      heightTexBytes[idx * 4 + 1] = q & 255;
+      heightTexBytes[idx * 4 + 2] = 0;
+      heightTexBytes[idx * 4 + 3] = 255;
+    }
+
+    function worldToGridF(x, z) {
+      return {
+        gx: ((x + HALF_WORLD) / WORLD_SIZE) * SEG,
+        gz: ((z + HALF_WORLD) / WORLD_SIZE) * SEG,
+      };
+    }
+
+    function sampleHeight(x, z) {
+      const { gx, gz } = worldToGridF(x, z);
+      const cx = Math.max(0, Math.min(SEG, gx));
+      const cz = Math.max(0, Math.min(SEG, gz));
+      const x0 = Math.floor(cx);
+      const z0 = Math.floor(cz);
+      const x1 = Math.min(SEG, x0 + 1);
+      const z1 = Math.min(SEG, z0 + 1);
+      const fx = cx - x0;
+      const fz = cz - z0;
+      const h00 = heightData[z0 * GRID + x0];
+      const h10 = heightData[z0 * GRID + x1];
+      const h01 = heightData[z1 * GRID + x0];
+      const h11 = heightData[z1 * GRID + x1];
+      return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
+    }
+
+    // --- Load seamless 3x2 Terrain Atlas ---
+    const texLoader = new THREE.TextureLoader();
+    const atlasTex = texLoader.load("./assets/terrain_atlas.jpg");
+    atlasTex.colorSpace = THREE.NoColorSpace;
+    atlasTex.minFilter = THREE.LinearFilter;
+    atlasTex.magFilter = THREE.LinearFilter;
+    atlasTex.wrapS = THREE.ClampToEdgeWrapping;
+    atlasTex.wrapT = THREE.ClampToEdgeWrapping;
+
+    // --- 3D Terrain Mesh with Triplanar Atlas Shader ---
+    const terrainGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, SEG, SEG);
+    terrainGeo.rotateX(-Math.PI / 2);
+
+    const terrainMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uAtlas: { value: atlasTex },
+        uSunDir: { value: sunDir },
+        uFogColor: { value: SKY_HORIZON },
+        uFogDensity: { value: 0.0022 },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormal = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
         precision highp float;
 
-        varying vec2 vUv;
-        uniform sampler2D uHeight;
         uniform sampler2D uAtlas;
-        uniform vec2 uGridSize;
-        uniform vec2 uResolution;
-        uniform vec2 uCamOffset;
-        uniform float uZoom;
-        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
 
-        const float WATER_LEVEL = 0.28;
-        const float MAX_HEIGHT = 1.50;
-        const float TEX_SCALE = 5.6;
+        varying vec3 vWorldPos;
+        varying vec3 vNormal;
+
+        const float TEX_SCALE = 0.09;
         const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
 
-        // Smooth C2 hash noise (no grid clipping)
         float hash21(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
           p += dot(p, p + 45.32);
@@ -442,89 +491,170 @@
           vec2 i = floor(p);
           vec2 f = fract(p);
           f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-          float a = hash21(i);
-          float b = hash21(i + vec2(1.0, 0.0));
-          float c = hash21(i + vec2(0.0, 1.0));
-          float d = hash21(i + vec2(1.0, 1.0));
-          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
         }
 
-        // Rotated multi-octave FBM (zero horizontal/vertical seams or boxes)
         float fbm(vec2 p) {
           float v = 0.0;
           float a = 0.5;
-          for (int i = 0; i < 4; i++) {
+          for (int i = 0; i < 3; i++) {
             v += a * valueNoise(p);
-            p = ROT * p * 2.03 + vec2(17.1, 31.7);
+            p = ROT * p * 2.02 + vec2(17.1, 31.7);
             a *= 0.5;
           }
           return v;
         }
 
-        // Unpack 16-bit height from R (high byte) and G (low byte) back to 0..MAX_HEIGHT
-        float unpackH(vec2 rg) {
-          float norm = rg.r * (65280.0 / 65535.0) + rg.g * (255.0 / 65535.0);
-          return norm * MAX_HEIGHT;
-        }
-
-        // Smooth C1 bilinear height sample (returns open ocean outside [0,1] when zoomed out)
-        float sampleHeight(vec2 uv) {
-          float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-          if (edgeDist <= -0.02) {
-            return 0.085;
-          }
-          vec2 p = clamp(uv, 0.0, 1.0) * uGridSize - 0.5;
-          vec2 i = floor(p);
-          vec2 f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-
-          vec2 t00 = (i + vec2(0.5, 0.5)) / uGridSize;
-          vec2 t10 = (i + vec2(1.5, 0.5)) / uGridSize;
-          vec2 t01 = (i + vec2(0.5, 1.5)) / uGridSize;
-          vec2 t11 = (i + vec2(1.5, 1.5)) / uGridSize;
-
-          float h00 = unpackH(texture2D(uHeight, t00).rg);
-          float h10 = unpackH(texture2D(uHeight, t10).rg);
-          float h01 = unpackH(texture2D(uHeight, t01).rg);
-          float h11 = unpackH(texture2D(uHeight, t11).rg);
-
-          float h = mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y);
-          float fade = smoothstep(-0.02, 0.01, edgeDist);
-          return mix(0.085, h, fade);
-        }
-
-        // Sample one cell from the 3x2 seamless terrain atlas with border inset to prevent bleed
+        // Sample one cell from the 3x2 seamless atlas with border inset (no cross-cell bleed)
         vec3 sampleTile(vec2 cell, vec2 p) {
           vec2 local = fract(p);
           float inset = 1.5 / 256.0;
           local = mix(vec2(inset), vec2(1.0 - inset), local);
-          vec2 atlasUv = (cell + local) / vec2(3.0, 2.0);
-          return texture2D(uAtlas, atlasUv).rgb;
+          vec2 uv = (cell + local) / vec2(3.0, 2.0);
+          return texture2D(uAtlas, uv).rgb;
         }
 
-        // Triplanar projection onto YZ (E/W slopes), XZ (N/S slopes), and XY (flat top)
-        vec3 sampleTriplanar(vec2 cell, vec3 worldPos, vec3 blendW, float scale) {
+        // Real 3D triplanar projection (XZ top-down, YZ side, XY front/back)
+        vec3 sampleTriplanar(vec2 cell, vec3 wp, vec3 w, float scale) {
           vec3 col = vec3(0.0);
-          if (blendW.z > 0.005) {
-            col += sampleTile(cell, worldPos.xy * scale) * blendW.z;
-          }
-          if (blendW.x > 0.005) {
-            col += sampleTile(cell, worldPos.yz * scale) * blendW.x;
-          }
-          if (blendW.y > 0.005) {
-            col += sampleTile(cell, worldPos.xz * scale) * blendW.y;
-          }
+          if (w.y > 0.005) col += sampleTile(cell, wp.xz * scale) * w.y;
+          if (w.x > 0.005) col += sampleTile(cell, wp.zy * scale) * w.x;
+          if (w.z > 0.005) col += sampleTile(cell, wp.xy * scale) * w.z;
           return col;
         }
 
-        // Fast, seamless, isotropic iterative wave caustics (no cells, no rectangles)
+        void main() {
+          vec3 n = normalize(vNormal);
+          vec3 triW = pow(abs(n), vec3(4.0));
+          triW /= (triW.x + triW.y + triW.z + 1e-5);
+
+          float h = vWorldPos.y;
+          float slope = 1.0 - clamp(n.y, 0.0, 1.0);
+
+          float nLarge = fbm(vWorldPos.xz * 0.065);
+          float hMod = h + (nLarge - 0.5) * 0.85;
+
+          // 3x2 atlas: top (0,0) sand, (1,0) earth, (2,0) grass
+          //            bot (0,1) forest, (1,1) deep forest, (2,1) rock
+          float wEarth      = smoothstep(1.2, 2.6, hMod);
+          float wGrass      = smoothstep(3.0, 4.6, hMod);
+          float wForest     = smoothstep(6.2, 8.4, hMod);
+          float wDeepForest = smoothstep(10.8, 14.0, hMod);
+          float cliffMask   = smoothstep(0.18, 0.42, slope) * smoothstep(2.4, 5.2, hMod) * 0.88;
+
+          vec3 texSand = (wEarth < 0.995)
+            ? sampleTriplanar(vec2(0.0, 0.0), vWorldPos, triW, TEX_SCALE * 0.92)
+            : vec3(0.0);
+
+          // Slightly darker wet sand right near waterline
+          float wet = smoothstep(0.55, -0.35, h);
+          vec3 col = mix(texSand * vec3(1.03, 0.99, 0.90), texSand * vec3(0.76, 0.72, 0.62), wet * 0.65);
+
+          if (wEarth > 0.005 && wGrass < 0.995) {
+            col = mix(col, sampleTriplanar(vec2(1.0, 0.0), vWorldPos, triW, TEX_SCALE * 1.05), wEarth);
+          }
+          if (wGrass > 0.005 && wForest < 0.995) {
+            col = mix(col, sampleTriplanar(vec2(2.0, 0.0), vWorldPos, triW, TEX_SCALE * 1.15) * (0.94 + 0.14 * nLarge), wGrass);
+          }
+          if (wForest > 0.005 && wDeepForest < 0.995) {
+            col = mix(col, sampleTriplanar(vec2(0.0, 1.0), vWorldPos, triW, TEX_SCALE * 1.10), wForest);
+          }
+          if (wDeepForest > 0.005) {
+            col = mix(col, sampleTriplanar(vec2(1.0, 1.0), vWorldPos, triW, TEX_SCALE * 1.12) * 0.92, wDeepForest);
+          }
+          if (cliffMask > 0.005) {
+            col = mix(col, sampleTriplanar(vec2(2.0, 1.0), vWorldPos, triW, TEX_SCALE * 1.18), cliffMask);
+          }
+
+          // Directional sunlight + soft sky hemisphere fill
+          float ndl = clamp(dot(n, uSunDir), 0.0, 1.0);
+          float hemi = 0.5 + 0.5 * n.y;
+          vec3 light = mix(vec3(0.30, 0.34, 0.36), vec3(0.62, 0.68, 0.72), hemi) + vec3(0.95, 0.90, 0.78) * ndl * 0.72;
+          col *= light;
+
+          // Subtle atmospheric distance fog
+          float dist = length(cameraPosition - vWorldPos);
+          float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+          col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.85));
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+
+    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+    scene.add(terrainMesh);
+
+    // --- Real 3D Transparent Water Surface with Depth Absorption, Caustics, Waves & Fresnel ---
+    const WATER_SIZE = 760;
+    const waterGeo = new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE, 96, 96);
+    waterGeo.rotateX(-Math.PI / 2);
+
+    const waterMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uHeightTex: { value: heightTex },
+        uSunDir: { value: sunDir },
+        uWorldSize: { value: WORLD_SIZE },
+        uMinHeight: { value: MIN_HEIGHT },
+        uMaxHeight: { value: MAX_HEIGHT },
+        uFogColor: { value: SKY_HORIZON },
+        uFogDensity: { value: 0.0022 },
+      },
+      vertexShader: `
+        uniform float uTime;
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          // Subtle living 3D ocean swells
+          float w = sin(wp.x * 0.14 + uTime * 1.15) * 0.11
+                  + cos(wp.z * 0.12 - uTime * 0.95) * 0.10
+                  + sin((wp.x + wp.z) * 0.22 + uTime * 1.5) * 0.05;
+          wp.y += w;
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+
+        uniform float uTime;
+        uniform sampler2D uHeightTex;
+        uniform vec3 uSunDir;
+        uniform float uWorldSize;
+        uniform float uMinHeight;
+        uniform float uMaxHeight;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+
+        varying vec3 vWorldPos;
+
+        const mat2 ROT = mat2(0.80, -0.60, 0.60, 0.80);
+
+        float unpackDepth(vec2 uv) {
+          if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+            return 6.5;
+          }
+          vec2 rg = texture2D(uHeightTex, uv).rg;
+          float norm = rg.r * (65280.0 / 65535.0) + rg.g * (255.0 / 65535.0);
+          float h = uMinHeight + norm * (uMaxHeight - uMinHeight);
+          return -h; // positive underwater depth
+        }
+
+        // Fast seamless rotated wave caustics (no rectangular cells)
         float causticPattern(vec2 p, float t) {
           vec2 z = p;
           float c = 0.0;
           float amp = 1.0;
           for (int i = 0; i < 4; i++) {
             float speed = t * (0.65 + 0.12 * float(i));
-            z = ROT * z * 1.18 + vec2(sin(z.y * 1.4 + speed), cos(z.x * 1.3 - speed * 0.85)) * 0.62;
+            z = ROT * z * 1.18 + vec2(sin(z.y * 1.35 + speed), cos(z.x * 1.25 - speed * 0.85)) * 0.60;
             float ridge = 1.0 - abs(sin(z.x + sin(z.y * 0.9 + speed * 0.5)) * cos(z.y + cos(z.x * 0.8 - speed * 0.4)));
             c += pow(clamp(ridge, 0.0, 1.0), 5.0) * amp;
             amp *= 0.68;
@@ -532,1412 +662,1003 @@
           return clamp(c * 0.42, 0.0, 1.0);
         }
 
-        // Smooth analytical water surface wave height (for specular glints)
-        float waterSurface(vec2 p, float t) {
+        float waveHeight(vec2 p, float t) {
           float w = 0.0;
-          w += sin(dot(p, vec2(1.0, 0.35)) * 3.2 + t * 1.6) * 0.35;
-          w += sin(dot(p, vec2(-0.62, 0.78)) * 4.7 - t * 1.9) * 0.25;
-          w += sin(dot(p, vec2(0.41, -0.91)) * 6.9 + t * 2.3) * 0.18;
-          w += sin(dot(p, vec2(-0.88, -0.47)) * 9.3 - t * 1.4) * 0.12;
+          w += sin(dot(p, vec2(1.0, 0.35)) * 0.65 + t * 1.65) * 0.35;
+          w += sin(dot(p, vec2(-0.62, 0.78)) * 0.95 - t * 1.90) * 0.25;
+          w += sin(dot(p, vec2(0.41, -0.91)) * 1.45 + t * 2.35) * 0.18;
+          w += sin(dot(p, vec2(-0.88, -0.47)) * 1.95 - t * 1.45) * 0.12;
           return w;
         }
 
         void main() {
-          // Map screen pixel into zoomed/panned world UV space (full [0,1] is paintable)
-          vec2 screenUv = vec2(vUv.x, 1.0 - vUv.y);
-          vec2 uv = uCamOffset + screenUv / uZoom;
-          float aspect = uResolution.x / max(uResolution.y, 1.0);
-          vec2 aspectUv = vec2(uv.x * aspect, uv.y) * 6.0;
+          vec2 uv = (vWorldPos.xz + uWorldSize * 0.5) / uWorldSize;
+          float depth = unpackDepth(uv);
+          if (depth < -0.18) discard;
 
-          float h = sampleHeight(uv);
+          float posDepth = max(0.0, depth);
+          float normDepth = clamp(posDepth / 6.2, 0.0, 1.0);
 
-          // Finite-difference normal from heightfield for sunlit 3D relief & triplanar weights
-          vec2 eps = 1.6 / uGridSize;
-          float hR = sampleHeight(uv + vec2(eps.x, 0.0));
-          float hL = sampleHeight(uv - vec2(eps.x, 0.0));
-          float hD = sampleHeight(uv + vec2(0.0, eps.y));
-          float hU = sampleHeight(uv - vec2(0.0, eps.y));
-          vec3 normal = normalize(vec3((hL - hR) * 11.0, (hU - hD) * 11.0, 1.0));
-          vec3 lightDir = normalize(vec3(-0.60, -0.58, 0.55));
-          float diff = clamp(dot(normal, lightDir), 0.0, 1.0);
-          float slope = 1.0 - normal.z;
+          // Analytical wave normal for Fresnel reflection + sunlit specular glints
+          float e = 0.28;
+          float wC = waveHeight(vWorldPos.xz, uTime);
+          float wX = waveHeight(vWorldPos.xz + vec2(e, 0.0), uTime);
+          float wZ = waveHeight(vWorldPos.xz + vec2(0.0, e), uTime);
+          vec3 n = normalize(vec3((wC - wX) * 1.15, 1.0, (wC - wZ) * 1.15));
 
-          // Triplanar world position & sharp-yet-smooth axis blend weights
-          vec3 worldPos = vec3(aspectUv.x, aspectUv.y, h * 0.58);
-          vec3 triW = pow(abs(normal), vec3(4.0));
-          triW /= (triW.x + triW.y + triW.z + 1e-5);
+          vec3 viewDir = normalize(cameraPosition - vWorldPos);
+          float fresnel = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 3.6);
 
-          // Smooth isotropic FBM for organic biome boundaries
-          float nLarge = fbm(aspectUv * 7.5);
-          float nMed   = fbm(aspectUv * 18.0 + vec2(4.2, -3.1));
-          float nFine  = valueNoise(ROT * aspectUv * 42.0 + vec2(11.3, 6.7));
-          float hMod   = h + (nLarge - 0.5) * 0.045 + (nMed - 0.5) * 0.022;
+          // Shimmering turquoise-to-deep-ocean tint
+          vec3 shallowCol = vec3(0.11, 0.66, 0.72);
+          vec3 midCol     = vec3(0.04, 0.37, 0.55);
+          vec3 deepCol    = vec3(0.02, 0.16, 0.31);
+          vec3 waterCol   = mix(shallowCol, midCol, smoothstep(0.0, 0.42, normDepth));
+          waterCol = mix(waterCol, deepCol, smoothstep(0.32, 1.0, normDepth));
 
-          // Atlas tile coordinates (3 cols x 2 rows)
-          // Top row:    (0,0) sand,   (1,0) earth,       (2,0) grass
-          // Bottom row: (0,1) forest, (1,1) deep forest, (2,1) rock
-          vec3 colSeabed = mix(vec3(0.20, 0.28, 0.29), vec3(0.76, 0.69, 0.51), smoothstep(0.04, WATER_LEVEL, hMod));
-          if (h < WATER_LEVEL) {
-            vec3 sandBed = sampleTriplanar(vec2(0.0, 0.0), worldPos, triW, TEX_SCALE * 0.85);
-            colSeabed = mix(colSeabed, sandBed * vec3(0.95, 0.93, 0.86), smoothstep(0.04, WATER_LEVEL, h) * 0.65);
-          }
+          // Animated dual-layer caustics glowing in transparent shallows
+          vec2 cUv = vWorldPos.xz * 0.16 + vec2(uTime * 0.05, -uTime * 0.035);
+          float caustics = causticPattern(cUv, uTime) * 0.65 + causticPattern(ROT * cUv * 1.12 + vec2(3.7, -2.1), uTime * 0.82) * 0.55;
+          float causticFade = smoothstep(0.0, 0.35, posDepth) * exp(-posDepth * 0.32);
+          waterCol += vec3(0.54, 0.94, 1.0) * caustics * (0.20 + 0.80 * causticFade) * 0.78;
 
-          // Compute smooth elevation blend weights (sand -> earth -> grass -> forest -> deeper forest)
-          float wEarth      = smoothstep(0.355, 0.420, hMod);
-          float wGrass      = smoothstep(0.450, 0.525, hMod);
-          float wForest     = smoothstep(0.600, 0.700, hMod);
-          float wDeepForest = smoothstep(0.840, 1.050, hMod);
-          float cliffMask   = smoothstep(0.22, 0.44, slope) * smoothstep(0.56, 0.78, hMod) * 0.82;
+          // Sky reflection via Fresnel + crisp sun specular sparkle
+          vec3 skyRefl = mix(vec3(0.58, 0.82, 0.95), vec3(0.24, 0.58, 0.82), clamp(viewDir.y, 0.0, 1.0));
+          waterCol = mix(waterCol, skyRefl, fresnel * 0.46);
 
-          vec3 terrain = vec3(0.0);
-          if (h >= WATER_LEVEL) {
-            // Only sample triplanar atlas tiles whose weight is visible at this pixel
-            vec3 texSand = (wEarth < 0.995) ? sampleTriplanar(vec2(0.0, 0.0), worldPos, triW, TEX_SCALE * 0.90) : vec3(0.0);
-            terrain = mix(texSand * vec3(0.86, 0.79, 0.66), texSand * vec3(1.04, 1.00, 0.92), smoothstep(WATER_LEVEL - 0.005, WATER_LEVEL + 0.045, hMod));
+          vec3 halfVec = normalize(uSunDir + viewDir);
+          float spec = pow(clamp(dot(n, halfVec), 0.0, 1.0), 64.0);
+          waterCol += vec3(1.0, 0.97, 0.90) * spec * 0.95;
 
-            if (wEarth > 0.005 && wGrass < 0.995) {
-              vec3 texEarth = sampleTriplanar(vec2(1.0, 0.0), worldPos, triW, TEX_SCALE * 1.05);
-              terrain = mix(terrain, texEarth, wEarth);
-            }
-            if (wGrass > 0.005 && wForest < 0.995) {
-              vec3 texGrass = sampleTriplanar(vec2(2.0, 0.0), worldPos, triW, TEX_SCALE * 1.15);
-              terrain = mix(terrain, texGrass * (0.94 + 0.16 * nLarge), wGrass);
-            }
-            if (wForest > 0.005 && wDeepForest < 0.995) {
-              vec3 texForest = sampleTriplanar(vec2(0.0, 1.0), worldPos, triW, TEX_SCALE * 1.10);
-              terrain = mix(terrain, texForest, wForest);
-            }
-            if (wDeepForest > 0.005) {
-              vec3 texDeep = sampleTriplanar(vec2(1.0, 1.0), worldPos, triW, TEX_SCALE * 1.10);
-              terrain = mix(terrain, texDeep * 0.92, wDeepForest);
-            }
-            if (cliffMask > 0.005) {
-              vec3 texRock = sampleTriplanar(vec2(2.0, 1.0), worldPos, triW, TEX_SCALE * 1.15);
-              terrain = mix(terrain, texRock, cliffMask);
-            }
-          }
+          // Soft animated shoreline foam ribbons
+          float foamWave = sin(posDepth * 5.6 - uTime * 2.5 + wC * 1.4);
+          float foamEdge = smoothstep(0.42, 0.02, posDepth) * 0.78;
+          float foamRipple = smoothstep(1.35, 0.25, posDepth) * smoothstep(0.60, 0.98, foamWave) * 0.38;
+          float foam = clamp(foamEdge + foamRipple, 0.0, 0.88);
+          waterCol = mix(waterCol, vec3(0.95, 0.99, 1.0), foam);
 
-          // Sunlit shading + subtle canopy relief in forest & deeper forest
-          float canopy = fbm(aspectUv * 26.0 + vec2(2.7, 8.9));
-          float light = 0.72 + 0.46 * diff;
-          float forestMask = smoothstep(0.60, 0.72, hMod);
-          light *= 1.0 - forestMask * (0.10 - canopy * 0.18);
-          terrain *= light;
+          // True Beer-Lambert transparency: crystal clear over sand, deep opaque far offshore
+          float alpha = 1.0 - exp(-posDepth * 0.62);
+          alpha = clamp(mix(alpha * 0.88 + 0.08, 0.94, fresnel * 0.55), 0.06, 0.96);
+          alpha = max(alpha, foam * 0.90);
+          alpha *= smoothstep(-0.18, 0.14, depth);
 
-          if (h < WATER_LEVEL) {
-            float depth = WATER_LEVEL - h;
-            float normDepth = clamp(depth / 0.25, 0.0, 1.0);
+          // Atmospheric distance fog
+          float dist = length(cameraPosition - vWorldPos);
+          float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+          waterCol = mix(waterCol, uFogColor, clamp(fogFactor, 0.0, 0.85));
 
-            // Crisp drifting sunlit caustics projected onto the seabed
-            vec2 cUv = aspectUv * 7.8 + vec2(uTime * 0.05, -uTime * 0.035);
-            float cA = causticPattern(cUv, uTime);
-            float cB = causticPattern(ROT * cUv * 1.12 + vec2(3.7, -2.1), uTime * 0.82);
-            float caustics = cA * 0.65 + cB * 0.55;
-
-            // Brightest in shallow water, softly visible through deep clear ocean
-            float causticFade = smoothstep(0.0, 0.018, depth) * (0.28 + 0.72 * exp(-depth * 7.0));
-            vec3 seabed = colSeabed * (0.75 + 0.30 * diff);
-            seabed += vec3(0.52, 0.90, 0.96) * caustics * causticFade * 0.95;
-
-            // Beer-Lambert-style transparent water absorption
-            vec3 shallowCol = vec3(0.11, 0.62, 0.70);
-            vec3 midCol     = vec3(0.04, 0.36, 0.53);
-            vec3 deepCol    = vec3(0.02, 0.16, 0.29);
-            vec3 waterTint  = mix(shallowCol, midCol, smoothstep(0.0, 0.45, normDepth));
-            waterTint = mix(waterTint, deepCol, smoothstep(0.35, 1.0, normDepth));
-
-            float alpha = 1.0 - exp(-depth * 10.5);
-            vec3 col = mix(seabed, waterTint, clamp(alpha * 0.86 + 0.08, 0.0, 0.92));
-
-            // Smooth analytical wave normal for subtle sunlit water glints
-            float e = 0.008;
-            float wC = waterSurface(aspectUv * 3.0, uTime);
-            float wX = waterSurface((aspectUv + vec2(e, 0.0)) * 3.0, uTime);
-            float wY = waterSurface((aspectUv + vec2(0.0, e)) * 3.0, uTime);
-            vec3 wNorm = normalize(vec3((wC - wX) * 6.5, (wC - wY) * 6.5, 1.0));
-            vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
-            float spec = pow(clamp(dot(wNorm, halfVec), 0.0, 1.0), 38.0);
-            col += vec3(0.80, 0.96, 1.0) * spec * (0.38 + 0.24 * (1.0 - normDepth));
-
-            // Soft, subtle shoreline foam ribbons
-            float foamWave = sin(depth * 155.0 - uTime * 2.6 + nMed * 5.0);
-            float foamEdge = smoothstep(0.020, 0.001, depth) * (0.62 + 0.25 * nFine);
-            float foamRipple = smoothstep(0.052, 0.012, depth) * smoothstep(0.65, 0.98, foamWave) * 0.28;
-            col = mix(col, vec3(0.92, 0.98, 1.0), clamp(foamEdge + foamRipple, 0.0, 0.80));
-
-            gl_FragColor = vec4(col, 1.0);
-          } else {
-            // Subtle wet sand darkening right at the water line
-            float wetness = smoothstep(WATER_LEVEL + 0.024, WATER_LEVEL, h);
-            terrain = mix(terrain, terrain * vec3(0.80, 0.82, 0.84), wetness * 0.55);
-            gl_FragColor = vec4(terrain, 1.0);
-          }
+          gl_FragColor = vec4(waterCol, alpha);
         }
-      `;
+      `,
+    });
 
-      function compileShader(type, src) {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-          console.error(gl.getShaderInfoLog(s));
-        }
-        return s;
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.renderOrder = 1;
+    scene.add(waterMesh);
+
+    // --- Shared Low-Poly 3D Geometries & Materials for Trees, Ports & Pirate Ships ---
+    const palmTrunkGeo = new THREE.CylinderGeometry(0.16, 0.30, 3.6, 6);
+    palmTrunkGeo.translate(0, 1.8, 0);
+    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: "#7a5332", roughness: 0.92 });
+    const palmFrondGeo = new THREE.ConeGeometry(0.46, 2.6, 4);
+    palmFrondGeo.rotateX(Math.PI * 0.48);
+    palmFrondGeo.scale(1.0, 0.28, 1.0);
+    palmFrondGeo.translate(0, 0, 1.25);
+    const palmFrondMat = new THREE.MeshStandardMaterial({ color: "#3b8c3b", roughness: 0.78 });
+    const coconutGeo = new THREE.SphereGeometry(0.19, 6, 5);
+    const coconutMat = new THREE.MeshStandardMaterial({ color: "#54351c", roughness: 0.85 });
+
+    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.2, 6);
+    trunkGeo.translate(0, 1.1, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: "#5e3e24", roughness: 0.95 });
+
+    const leafGeo = new THREE.IcosahedronGeometry(1.55, 0);
+    const leafMat1 = new THREE.MeshStandardMaterial({ color: "#3d8735", roughness: 0.88, flatShading: true });
+    const leafMat2 = new THREE.MeshStandardMaterial({ color: "#2d6b2d", roughness: 0.88, flatShading: true });
+
+    const pineConeGeo1 = new THREE.ConeGeometry(1.65, 2.6, 7);
+    const pineConeGeo2 = new THREE.ConeGeometry(1.22, 2.3, 7);
+    const pineConeGeo3 = new THREE.ConeGeometry(0.80, 1.9, 6);
+    const pineMat = new THREE.MeshStandardMaterial({ color: "#1d522c", roughness: 0.9, flatShading: true });
+    const deepPineMat = new THREE.MeshStandardMaterial({ color: "#103320", roughness: 0.92, flatShading: true });
+
+    function createPalmMesh(seed) {
+      const root = new THREE.Group();
+      const trunk = new THREE.Mesh(palmTrunkGeo, palmTrunkMat);
+      trunk.rotation.z = (seed - 0.5) * 0.24;
+      trunk.rotation.x = ((seed * 3.7) % 1 - 0.5) * 0.16;
+      root.add(trunk);
+
+      const crown = new THREE.Group();
+      crown.position.set(0, 3.55, 0);
+      const fronds = 6 + (seed > 0.5 ? 1 : 0);
+      for (let i = 0; i < fronds; i++) {
+        const f = new THREE.Mesh(palmFrondGeo, palmFrondMat);
+        f.rotation.y = (i / fronds) * Math.PI * 2 + seed * 6.28;
+        f.rotation.x = 0.22 + (i % 2) * 0.18;
+        crown.add(f);
+      }
+      for (let i = 0; i < 3; i++) {
+        const c = new THREE.Mesh(coconutGeo, coconutMat);
+        const a = (i / 3) * Math.PI * 2;
+        c.position.set(Math.cos(a) * 0.24, -0.15, Math.sin(a) * 0.24);
+        crown.add(c);
+      }
+      trunk.add(crown);
+      root.userData.crown = crown;
+      return root;
+    }
+
+    function createLeafTreeMesh(seed) {
+      const root = new THREE.Group();
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      root.add(trunk);
+      const crown = new THREE.Group();
+      crown.position.set(0, 2.55, 0);
+      const m1 = new THREE.Mesh(leafGeo, seed > 0.5 ? leafMat1 : leafMat2);
+      m1.scale.set(1.0, 0.88, 1.0);
+      m1.rotation.set(seed * 3, seed * 5, 0);
+      crown.add(m1);
+      const m2 = new THREE.Mesh(leafGeo, leafMat1);
+      m2.scale.set(0.68, 0.65, 0.68);
+      m2.position.set(0.75, 0.35, 0.35);
+      crown.add(m2);
+      root.add(crown);
+      root.userData.crown = crown;
+      return root;
+    }
+
+    function createPineMesh(isDeep) {
+      const root = new THREE.Group();
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.scale.set(0.9, 1.15, 0.9);
+      root.add(trunk);
+      const mat = isDeep ? deepPineMat : pineMat;
+      const c1 = new THREE.Mesh(pineConeGeo1, mat);
+      c1.position.y = 2.6;
+      const c2 = new THREE.Mesh(pineConeGeo2, mat);
+      c2.position.y = 4.1;
+      const c3 = new THREE.Mesh(pineConeGeo3, mat);
+      c3.position.y = 5.4;
+      root.add(c1, c2, c3);
+      return root;
+    }
+
+    function createPortMesh() {
+      const g = new THREE.Group();
+      const woodMat = new THREE.MeshStandardMaterial({ color: "#8a5a32", roughness: 0.9 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: "#4d2f18", roughness: 0.92 });
+      const wallMat = new THREE.MeshStandardMaterial({ color: "#efe0c4", roughness: 0.85 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: "#b84a39", roughness: 0.78, flatShading: true });
+      const crateMat = new THREE.MeshStandardMaterial({ color: "#c9964c", roughness: 0.88 });
+
+      // Main pier extending toward +Z (local water direction)
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 7.6), woodMat);
+      pier.position.set(0, 0.85, 2.2);
+      g.add(pier);
+
+      // T-head cross dock at water tip
+      const thead = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 2.2), woodMat);
+      thead.position.set(0, 0.85, 5.4);
+      g.add(thead);
+
+      // Timber pilings plunging down into seabed
+      const postGeo = new THREE.CylinderGeometry(0.22, 0.24, 3.8, 6);
+      const postPos = [
+        [-1.4, -0.5], [1.4, -0.5], [-1.4, 2.2], [1.4, 2.2],
+        [-3.0, 5.4], [-1.4, 5.4], [1.4, 5.4], [3.0, 5.4],
+      ];
+      for (const [px, pz] of postPos) {
+        const p = new THREE.Mesh(postGeo, darkWoodMat);
+        p.position.set(px, -0.7, pz);
+        g.add(p);
       }
 
-      const program = gl.createProgram();
-      gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vertSrc));
-      gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fragSrc));
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        console.error(gl.getProgramInfoLog(program));
-      }
-      gl.useProgram(program);
+      // Dockhouse sitting on the land side (-Z)
+      const house = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.8, 3.4), wallMat);
+      house.position.set(0, 1.9, -2.5);
+      g.add(house);
 
-      // Full-screen quad
-      const quadBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-        gl.STATIC_DRAW
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 2.1, 4), roofMat);
+      roof.position.set(0, 4.3, -2.5);
+      roof.rotation.y = Math.PI * 0.25;
+      g.add(roof);
+
+      // Cargo crates
+      const crate1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.9, 0.95), crateMat);
+      crate1.position.set(-0.9, 1.5, 1.1);
+      const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.72, 0.75), crateMat);
+      crate2.position.set(0.8, 1.4, 2.6);
+      g.add(crate1, crate2);
+
+      return g;
+    }
+
+    function createPirateShipMesh() {
+      const g = new THREE.Group();
+      const hullMat = new THREE.MeshStandardMaterial({ color: "#3c2618", roughness: 0.88, flatShading: true });
+      const deckMat = new THREE.MeshStandardMaterial({ color: "#7d5330", roughness: 0.9 });
+      const mastMat = new THREE.MeshStandardMaterial({ color: "#2d1a0e", roughness: 0.92 });
+      const sailMat = new THREE.MeshStandardMaterial({ color: "#f2eadb", roughness: 0.82, side: THREE.DoubleSide });
+      const flagMat = new THREE.MeshStandardMaterial({ color: "#171412", roughness: 0.9, side: THREE.DoubleSide });
+
+      // Curved hull
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 6.2), hullMat);
+      hull.position.set(0, 0.35, 0);
+      g.add(hull);
+
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(1.98, 2.6, 4), hullMat);
+      bow.rotation.x = Math.PI * 0.5;
+      bow.rotation.z = Math.PI * 0.25;
+      bow.scale.set(1.0, 1.0, 0.5);
+      bow.position.set(0, 0.35, 4.1);
+      g.add(bow);
+
+      const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 3.2, 6), mastMat);
+      bowsprit.rotation.x = Math.PI * 0.42;
+      bowsprit.position.set(0, 1.25, 4.8);
+      g.add(bowsprit);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.25, 5.4), deckMat);
+      deck.position.set(0, 1.08, -0.1);
+      g.add(deck);
+
+      // Masts & billowing sails
+      const sails = [];
+      for (const [mz, h, sw] of [[-1.1, 4.8, 2.8], [1.3, 5.8, 3.3]]) {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, h, 6), mastMat);
+        mast.position.set(0, 1.1 + h * 0.5, mz);
+        g.add(mast);
+
+        const sail = new THREE.Mesh(new THREE.PlaneGeometry(sw, h * 0.56, 3, 2), sailMat);
+        const sp = sail.geometry.attributes.position;
+        for (let i = 0; i < sp.count; i++) {
+          const py = sp.getY(i) / (h * 0.28);
+          sp.setZ(i, (1.0 - py * py * 0.7) * 0.55);
+        }
+        sail.geometry.computeVertexNormals();
+        sail.position.set(0, 1.4 + h * 0.54, mz + 0.15);
+        g.add(sail);
+        sails.push(sail);
+      }
+
+      // Black pirate flag fluttering at top of main mast
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.9, 3, 1), flagMat);
+      flag.position.set(0, 6.95, 0.45);
+      flag.rotation.y = Math.PI * 0.5;
+      g.add(flag);
+
+      g.userData.flag = flag;
+      g.userData.sails = sails;
+      return g;
+    }
+
+    // --- 3D Brush Ring & Harbour Zone Helpers ---
+    const brushRingGeo = new THREE.RingGeometry(0.92, 1.0, 48);
+    brushRingGeo.rotateX(-Math.PI / 2);
+    const brushRingMat = new THREE.MeshBasicMaterial({ color: "#ffe9a8", transparent: true, opacity: 0.72, depthTest: false, side: THREE.DoubleSide });
+    const brushRing = new THREE.Mesh(brushRingGeo, brushRingMat);
+    brushRing.visible = false;
+    brushRing.renderOrder = 5;
+    scene.add(brushRing);
+
+    const validRingGeo = new THREE.RingGeometry(3.8, 4.4, 48);
+    validRingGeo.rotateX(-Math.PI / 2);
+    const validRingMat = new THREE.MeshBasicMaterial({ color: "#5ef29e", transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide });
+    const validRing = new THREE.Mesh(validRingGeo, validRingMat);
+    validRing.visible = false;
+    validRing.renderOrder = 6;
+    scene.add(validRing);
+
+    const zoneRingGeo = new THREE.RingGeometry(SHIP_ZONE_RADIUS - 0.55, SHIP_ZONE_RADIUS, 64);
+    zoneRingGeo.rotateX(-Math.PI / 2);
+    const zoneRingMat = new THREE.MeshBasicMaterial({ color: "#9ee8ff", transparent: true, opacity: 0.5, depthTest: false, side: THREE.DoubleSide });
+    const zoneRings = [];
+
+    // --- Automatic Tree Spawning & Subtle Wind Animation ---
+    const TREE_CELLS = 54;
+    const trees = new Map();
+    const treeGroup = new THREE.Group();
+    scene.add(treeGroup);
+    let treeSlots = [];
+
+    function hash2(x, y) {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    function rebuildTreeSlots() {
+      treeSlots = new Array(TREE_CELLS * TREE_CELLS);
+      for (let cz = 0; cz < TREE_CELLS; cz++) {
+        for (let cx = 0; cx < TREE_CELLS; cx++) {
+          const jx = (hash2(cx, cz) - 0.5) * 0.72;
+          const jz = (hash2(cx + 17, cz + 31) - 0.5) * 0.72;
+          const x = ((cx + 0.5 + jx) / TREE_CELLS - 0.5) * (WORLD_SIZE - 8);
+          const z = ((cz + 0.5 + jz) / TREE_CELLS - 0.5) * (WORLD_SIZE - 8);
+          treeSlots[cz * TREE_CELLS + cx] = {
+            key: `${cx},${cz}`,
+            cx,
+            cz,
+            x,
+            z,
+            seed: hash2(cx * 3 + 7, cz * 5 + 13),
+            scaleBase: 0.78 + hash2(cx + 29, cz + 11) * 0.45,
+            chance: hash2(cx + 61, cz + 73),
+          };
+        }
+      }
+    }
+
+    const ports = [];
+    const ships = [];
+    const portsGroup = new THREE.Group();
+    const shipsGroup = new THREE.Group();
+    scene.add(portsGroup);
+    scene.add(shipsGroup);
+
+    function isNearPort(x, z, r) {
+      const r2 = r * r;
+      for (let i = 0; i < ports.length; i++) {
+        const dx = ports[i].x - x;
+        const dz = ports[i].z - z;
+        if (dx * dx + dz * dz < r2) return true;
+      }
+      return false;
+    }
+
+    function classifyTree(slot) {
+      if (isNearPort(slot.x, slot.z, 7.2)) return null;
+      const h = sampleHeight(slot.x, slot.z);
+      if (h < 0.75) return null;
+      const r = 1.6;
+      const minN = Math.min(
+        sampleHeight(slot.x - r, slot.z),
+        sampleHeight(slot.x + r, slot.z),
+        sampleHeight(slot.x, slot.z - r),
+        sampleHeight(slot.x, slot.z + r)
       );
-      const aPos = gl.getAttribLocation(program, "aPos");
-      gl.enableVertexAttribArray(aPos);
-      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+      if (minN < 0.15) return null;
 
-      // Uniforms
-      const uHeightLoc = gl.getUniformLocation(program, "uHeight");
-      const uAtlasLoc = gl.getUniformLocation(program, "uAtlas");
-      const uGridSizeLoc = gl.getUniformLocation(program, "uGridSize");
-      const uResolutionLoc = gl.getUniformLocation(program, "uResolution");
-      const uCamOffsetLoc = gl.getUniformLocation(program, "uCamOffset");
-      const uZoomLoc = gl.getUniformLocation(program, "uZoom");
-      const uTimeLoc = gl.getUniformLocation(program, "uTime");
+      if (h < 2.8) return slot.chance < 0.62 ? "palm" : null;
+      if (h < 5.6) return slot.chance < 0.55 ? "leaf" : null;
+      if (h < 10.6) return slot.chance < 0.86 ? (slot.seed > 0.45 ? "leaf" : "pine") : null;
+      return slot.chance < 0.94 ? "deepPine" : null;
+    }
 
-      gl.uniform2f(uGridSizeLoc, GRID_W, GRID_H);
-
-      // Height texture (NEAREST because shader does 16-bit smooth bilinear unpack)
-      const heightTex = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, heightTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.uniform1i(uHeightLoc, 0);
-
-      // Single 3x2 seamless terrain atlas texture (no mipmaps to avoid cross-cell bleeding)
-      const atlasTex = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        1,
-        1,
-        0,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        new Uint8Array([145, 114, 84, 255])
-      );
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.uniform1i(uAtlasLoc, 1);
-
-      const atlasImg = new Image();
-      atlasImg.onload = () => {
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasImg);
-      };
-      atlasImg.src = "./assets/terrain_atlas.jpg";
-
-      // --- Heightfield packing (0..MAX_HEIGHT -> 16-bit R+G) ---
-      function packHeightAt(idx, h) {
-        const norm = Math.max(0, Math.min(1, h / MAX_HEIGHT));
-        const q = Math.round(norm * 65535);
-        texData[idx * 4] = (q >> 8) & 255;
-        texData[idx * 4 + 1] = q & 255;
-        texData[idx * 4 + 2] = 0;
-        texData[idx * 4 + 3] = 255;
-      }
-
-      function packAllHeights() {
-        for (let i = 0; i < heightData.length; i++) {
-          packHeightAt(i, heightData[i]);
-        }
-        fullDirty = true;
-        heightDirty = true;
-      }
-
-      function resetWorld() {
-        for (let y = 0; y < GRID_H; y++) {
-          const ny = y / GRID_H;
-          for (let x = 0; x < GRID_W; x++) {
-            const nx = x / GRID_W;
-            const bed =
-              0.105 +
-              0.032 * Math.sin(nx * Math.PI * 3.0 * WORLD_SCALE + 0.5) * Math.cos(ny * Math.PI * 2.5 * WORLD_SCALE - 0.3) +
-              0.018 * Math.sin((nx + ny) * Math.PI * 5.0 * WORLD_SCALE);
-            heightData[y * GRID_W + x] = bed;
-          }
-        }
-        packAllHeights();
-        trees.clear();
-        ports.length = 0;
-        ships.length = 0;
-        updateShipButton();
-        cam.zoom = WORLD_SCALE;
-        cam.x = 0.5 - 0.5 / WORLD_SCALE;
-        cam.y = 0.5 - 0.5 / WORLD_SCALE;
-        rebuildTreeSlots();
-      }
-
-      // --- Ports & Pirate Ships state ---
-      const MAX_SHIPS = 3;
-      const MAX_SHIP_DIST_FROM_PORT = 0.14 / WORLD_SCALE;
-      const MIN_SHIP_SEP = 0.032 / WORLD_SCALE;
-      const ports = []; // { u, v, waterAngle, scale }
-      const ships = []; // { u, v, angle, seed, scale }
-      let dragState = null; // { kind: "port"|"ship", pointerId, x, y, valid, waterAngle, angle, u, v, reason }
-      let toastTimer = null;
-
-      function showToast(msg) {
-        toastEl.textContent = msg;
-        toastEl.classList.add("show");
-        if (toastTimer) clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => {
-          toastEl.classList.remove("show");
-        }, 2000);
-      }
-
-      function updateShipButton() {
-        const rem = Math.max(0, MAX_SHIPS - ships.length);
-        shipCountEl.textContent = String(rem);
-        btnShip.disabled = rem === 0;
-      }
-
-      // --- Automatic tree spawning (coastal palms + denser inland broadleaf & deep forest pines) ---
-      const TREE_CELL_X = 144;
-      const TREE_CELL_Y = 144;
-      const MIN_DIST_PALM = 0.044 / WORLD_SCALE;
-      const MIN_DIST_INLAND = 0.028 / WORLD_SCALE;
-      const trees = new Map();
-      let treeSlots = [];
-
-      function hash2(x, y) {
-        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-        return s - Math.floor(s);
-      }
-
-      function rebuildTreeSlots() {
-        treeSlots = new Array(TREE_CELL_X * TREE_CELL_Y);
-        for (let cy = 0; cy < TREE_CELL_Y; cy++) {
-          for (let cx = 0; cx < TREE_CELL_X; cx++) {
-            const jx = (hash2(cx, cy) - 0.5) * 0.72;
-            const jy = (hash2(cx + 17, cy + 31) - 0.5) * 0.72;
-            const u = Math.max(0.004, Math.min(0.996, (cx + 0.5 + jx) / TREE_CELL_X));
-            const v = Math.max(0.004, Math.min(0.996, (cy + 0.5 + jy) / TREE_CELL_Y));
-            treeSlots[cy * TREE_CELL_X + cx] = {
-              key: `${cx},${cy}`,
-              cx,
-              cy,
-              u,
-              v,
-              seed: hash2(cx * 3 + 7, cy * 5 + 13),
-              angle: hash2(cx + 91, cy + 43) * Math.PI * 2,
-              fronds: 6 + Math.floor(hash2(cx + 5, cy + 19) * 2),
-              scaleBase: 0.80 + hash2(cx + 29, cy + 11) * 0.44,
-              inlandChance: hash2(cx + 61, cy + 73),
-            };
-          }
+    function hasSpaceForTree(slot, kind) {
+      const minDist = kind === "palm" ? 6.2 : 4.2;
+      const minSq = minDist * minDist;
+      for (let cz = Math.max(0, slot.cz - 2); cz <= Math.min(TREE_CELLS - 1, slot.cz + 2); cz++) {
+        for (let cx = Math.max(0, slot.cx - 2); cx <= Math.min(TREE_CELLS - 1, slot.cx + 2); cx++) {
+          if (cx === slot.cx && cz === slot.cz) continue;
+          const t = trees.get(`${cx},${cz}`);
+          if (!t || !t.alive) continue;
+          const dx = t.x - slot.x;
+          const dz = t.z - slot.z;
+          if (dx * dx + dz * dz < minSq) return false;
         }
       }
+      return true;
+    }
 
-      function sampleHeightCPU(u, v) {
-        const gx = Math.max(0, Math.min(GRID_W - 1, u * (GRID_W - 1)));
-        const gy = Math.max(0, Math.min(GRID_H - 1, v * (GRID_H - 1)));
-        const x0 = Math.floor(gx);
-        const y0 = Math.floor(gy);
-        const x1 = Math.min(GRID_W - 1, x0 + 1);
-        const y1 = Math.min(GRID_H - 1, y0 + 1);
-        const fx = gx - x0;
-        const fy = gy - y0;
-        const h00 = heightData[y0 * GRID_W + x0];
-        const h10 = heightData[y0 * GRID_W + x1];
-        const h01 = heightData[y1 * GRID_W + x0];
-        const h11 = heightData[y1 * GRID_W + x1];
-        return (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
-      }
+    function updateTreesNear(wx, wz, radius) {
+      const m = radius + 6.0;
+      const minCX = Math.max(0, Math.floor((((wx - m) / (WORLD_SIZE - 8)) + 0.5) * TREE_CELLS));
+      const maxCX = Math.min(TREE_CELLS - 1, Math.ceil((((wx + m) / (WORLD_SIZE - 8)) + 0.5) * TREE_CELLS));
+      const minCZ = Math.max(0, Math.floor((((wz - m) / (WORLD_SIZE - 8)) + 0.5) * TREE_CELLS));
+      const maxCZ = Math.min(TREE_CELLS - 1, Math.ceil((((wz + m) / (WORLD_SIZE - 8)) + 0.5) * TREE_CELLS));
 
-      function isNearPort(u, v, radius) {
-        const aspect = vw / Math.max(vh, 1);
-        const r2 = radius * radius;
-        for (let i = 0; i < ports.length; i++) {
-          const du = (ports[i].u - u) * aspect;
-          const dv = ports[i].v - v;
-          if (du * du + dv * dv < r2) return true;
-        }
-        return false;
-      }
-
-      function classifyTree(slot) {
-        const u = slot.u;
-        const v = slot.v;
-        if (isNearPort(u, v, 0.042 / WORLD_SCALE)) return null;
-
-        const hC = sampleHeightCPU(u, v);
-        if (hC < 0.305) return null;
-
-        // Avoid placing right at the water edge
-        const r = 0.012 / WORLD_SCALE;
-        const minNeighbor = Math.min(
-          sampleHeightCPU(u, v - r),
-          sampleHeightCPU(u, v + r),
-          sampleHeightCPU(u - r, v),
-          sampleHeightCPU(u + r, v)
-        );
-        if (minNeighbor < WATER_LEVEL + 0.008) return null;
-
-        if (hC < 0.425) {
-          // Sandy beach & coastal earth: palm trees (spaced slightly wider)
-          return slot.inlandChance < 0.68 ? "palm" : null;
-        }
-        if (hC < 0.56) {
-          // Grassy meadows: scattered broadleaf trees
-          return slot.inlandChance < 0.55 ? "leaf" : null;
-        }
-        if (hC < 0.85) {
-          // Forest: dense mix of broadleaf & pine
-          return slot.inlandChance < 0.88 ? (slot.seed > 0.42 ? "leaf" : "pine") : null;
-        }
-        // Deeper forest heights: lush packed dark pines & deep canopies
-        return slot.inlandChance < 0.96 ? "deepPine" : null;
-      }
-
-      function hasSpaceForTree(slot, kind) {
-        const minDist = kind === "palm" ? MIN_DIST_PALM : MIN_DIST_INLAND;
-        const minSq = minDist * minDist;
-        const aspect = vw / Math.max(vh, 1);
-        const searchR = 2;
-        const minCX = Math.max(0, slot.cx - searchR);
-        const maxCX = Math.min(TREE_CELL_X - 1, slot.cx + searchR);
-        const minCY = Math.max(0, slot.cy - searchR);
-        const maxCY = Math.min(TREE_CELL_Y - 1, slot.cy + searchR);
-
-        for (let cy = minCY; cy <= maxCY; cy++) {
-          for (let cx = minCX; cx <= maxCX; cx++) {
-            if (cx === slot.cx && cy === slot.cy) continue;
-            const t = trees.get(`${cx},${cy}`);
-            if (!t || !t.alive) continue;
-            const du = (t.u - slot.u) * aspect;
-            const dv = t.v - slot.v;
-            if (du * du + dv * dv < minSq) return false;
-          }
-        }
-        return true;
-      }
-
-      function updateTreesNearBrush(uCenter, vCenter, rxUv, ryUv) {
-        const marginU = rxUv + 0.035 / WORLD_SCALE;
-        const marginV = ryUv + 0.035 / WORLD_SCALE;
-        const minCX = Math.max(0, Math.floor((uCenter - marginU) * TREE_CELL_X));
-        const maxCX = Math.min(TREE_CELL_X - 1, Math.ceil((uCenter + marginU) * TREE_CELL_X));
-        const minCY = Math.max(0, Math.floor((vCenter - marginV) * TREE_CELL_Y));
-        const maxCY = Math.min(TREE_CELL_Y - 1, Math.ceil((vCenter + marginV) * TREE_CELL_Y));
-
-        for (let cy = minCY; cy <= maxCY; cy++) {
-          const row = cy * TREE_CELL_X;
-          for (let cx = minCX; cx <= maxCX; cx++) {
-            const s = treeSlots[row + cx];
-            if (!s) continue;
-            const existing = trees.get(s.key);
-            const kind = classifyTree(s);
-            if (kind && hasSpaceForTree(s, kind)) {
-              if (!existing) {
-                trees.set(s.key, {
-                  ...s,
-                  kind,
-                  scale: 0.01,
-                  alive: true,
-                });
-              } else {
+      for (let cz = minCZ; cz <= maxCZ; cz++) {
+        for (let cx = minCX; cx <= maxCX; cx++) {
+          const slot = treeSlots[cz * TREE_CELLS + cx];
+          if (!slot) continue;
+          const existing = trees.get(slot.key);
+          const kind = classifyTree(slot);
+          if (kind && hasSpaceForTree(slot, kind)) {
+            const h = sampleHeight(slot.x, slot.z);
+            if (!existing) {
+              const mesh = kind === "palm"
+                ? createPalmMesh(slot.seed)
+                : kind === "leaf"
+                  ? createLeafTreeMesh(slot.seed)
+                  : createPineMesh(kind === "deepPine");
+              mesh.position.set(slot.x, h - 0.15, slot.z);
+              mesh.rotation.y = slot.seed * Math.PI * 2;
+              mesh.scale.setScalar(0.01);
+              treeGroup.add(mesh);
+              trees.set(slot.key, {
+                ...slot,
+                kind,
+                mesh,
+                scale: 0.01,
+                alive: true,
+              });
+            } else {
+              existing.alive = true;
+              existing.mesh.position.y = h - 0.15;
+              if (existing.kind !== kind) {
+                treeGroup.remove(existing.mesh);
+                const nextMesh = kind === "palm"
+                  ? createPalmMesh(slot.seed)
+                  : kind === "leaf"
+                    ? createLeafTreeMesh(slot.seed)
+                    : createPineMesh(kind === "deepPine");
+                nextMesh.position.set(slot.x, h - 0.15, slot.z);
+                nextMesh.rotation.y = slot.seed * Math.PI * 2;
+                nextMesh.scale.setScalar(Math.max(0.05, existing.scale));
+                treeGroup.add(nextMesh);
+                existing.mesh = nextMesh;
                 existing.kind = kind;
-                existing.alive = true;
               }
-            } else if (existing) {
-              existing.alive = false;
             }
+          } else if (existing) {
+            existing.alive = false;
           }
         }
       }
+    }
 
-      function drawPalm(x, y, sc, baseR, p, time) {
-        const sway = Math.sin(time * 1.45 + p.seed * 6.28) * 0.09;
-        const crownX = x + Math.sin(p.angle) * 5.0 * sc + sway * 12 * sc;
-        const crownY = y - 5.5 * sc + Math.cos(p.angle) * 2.6 * sc;
-        const frondLen = baseR * sc;
-
-        octx.fillStyle = "rgba(25, 22, 12, 0.24)";
-        octx.beginPath();
-        octx.ellipse(x + 6 * sc, y + 5 * sc, frondLen * 0.90, frondLen * 0.65, 0.35, 0, Math.PI * 2);
-        octx.fill();
-
-        octx.strokeStyle = "#6e4c2e";
-        octx.lineWidth = Math.max(1.8, 3.4 * sc);
-        octx.lineCap = "round";
-        octx.beginPath();
-        octx.moveTo(x, y);
-        octx.quadraticCurveTo(x + 2 * sc, y - 3 * sc, crownX, crownY);
-        octx.stroke();
-
-        octx.save();
-        octx.translate(crownX, crownY);
-        for (let f = 0; f < p.fronds; f++) {
-          const a = p.angle + (f / p.fronds) * Math.PI * 2 + sway * (f % 2 === 0 ? 1 : -0.7);
-          octx.save();
-          octx.rotate(a);
-          octx.fillStyle = f % 2 === 0 ? "#2e7a34" : "#3f943c";
-          octx.beginPath();
-          octx.moveTo(0, 0);
-          octx.quadraticCurveTo(frondLen * 0.55, -frondLen * 0.28, frondLen, 0);
-          octx.quadraticCurveTo(frondLen * 0.55, frondLen * 0.28, 0, 0);
-          octx.fill();
-
-          octx.strokeStyle = "rgba(182, 232, 118, 0.45)";
-          octx.lineWidth = Math.max(0.7, 1.0 * sc);
-          octx.beginPath();
-          octx.moveTo(0, 0);
-          octx.lineTo(frondLen * 0.85, 0);
-          octx.stroke();
-          octx.restore();
+    // --- Heightfield Initialization & Local Normal Updates ---
+    function syncTerrainGeometryFull() {
+      const pos = terrainGeo.attributes.position;
+      for (let z = 0; z < GRID; z++) {
+        for (let x = 0; x < GRID; x++) {
+          const i = z * GRID + x;
+          pos.setY(i, heightData[i]);
+          packHeightCell(i, heightData[i]);
         }
-        octx.fillStyle = "#59381d";
-        octx.beginPath();
-        octx.arc(-1.2 * sc, -0.7 * sc, 1.7 * sc, 0, Math.PI * 2);
-        octx.arc(1.3 * sc, -0.4 * sc, 1.6 * sc, 0, Math.PI * 2);
-        octx.arc(0, 1.2 * sc, 1.6 * sc, 0, Math.PI * 2);
-        octx.fill();
-        octx.restore();
+      }
+      pos.needsUpdate = true;
+      terrainGeo.computeVertexNormals();
+      heightTex.needsUpdate = true;
+    }
+
+    function flushDirtyTerrain() {
+      if (!terrainDirty) return;
+      const pos = terrainGeo.attributes.position;
+      const norm = terrainGeo.attributes.normal;
+      const step = WORLD_SIZE / SEG;
+
+      const x0 = Math.max(0, dirtyMinX - 1);
+      const x1 = Math.min(SEG, dirtyMaxX + 1);
+      const z0 = Math.max(0, dirtyMinZ - 1);
+      const z1 = Math.min(SEG, dirtyMaxZ + 1);
+
+      for (let z = z0; z <= z1; z++) {
+        for (let x = x0; x <= x1; x++) {
+          const i = z * GRID + x;
+          pos.setY(i, heightData[i]);
+          packHeightCell(i, heightData[i]);
+
+          const hL = heightData[z * GRID + Math.max(0, x - 1)];
+          const hR = heightData[z * GRID + Math.min(SEG, x + 1)];
+          const hU = heightData[Math.max(0, z - 1) * GRID + x];
+          const hD = heightData[Math.min(SEG, z + 1) * GRID + x];
+          let nx = hL - hR;
+          let ny = 2.0 * step;
+          let nz = hU - hD;
+          const len = Math.hypot(nx, ny, nz) || 1;
+          norm.setXYZ(i, nx / len, ny / len, nz / len);
+        }
       }
 
-      function drawLeafTree(x, y, sc, baseR, p, time) {
-        const sway = Math.sin(time * 1.15 + p.seed * 6.28) * 1.4 * sc;
-        const r = baseR * 0.86 * sc;
+      pos.needsUpdate = true;
+      norm.needsUpdate = true;
+      heightTex.needsUpdate = true;
 
-        // Shadow
-        octx.fillStyle = "rgba(12, 22, 12, 0.26)";
-        octx.beginPath();
-        octx.ellipse(x + r * 0.34, y + r * 0.32, r * 0.95, r * 0.80, 0.3, 0, Math.PI * 2);
-        octx.fill();
+      terrainDirty = false;
+      dirtyMinX = GRID;
+      dirtyMaxX = -1;
+      dirtyMinZ = GRID;
+      dirtyMaxZ = -1;
+    }
 
-        const cx = x + sway;
-        const cy = y - r * 0.14;
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+    }
 
-        // Base dark foliage cluster
-        octx.fillStyle = "#265928";
-        octx.beginPath();
-        octx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
-        octx.fill();
+    function updateShipButton() {
+      const rem = Math.max(0, MAX_SHIPS - ships.length);
+      shipCountEl.textContent = String(rem);
+      btnShip.disabled = rem === 0;
+    }
 
-        // Mid crown lobes
-        octx.fillStyle = "#357831";
-        for (let i = 0; i < 4; i++) {
-          const a = p.angle + (i / 4) * Math.PI * 2;
-          octx.beginPath();
-          octx.arc(cx + Math.cos(a) * r * 0.34, cy + Math.sin(a) * r * 0.30, r * 0.52, 0, Math.PI * 2);
-          octx.fill();
+    function resetWorld() {
+      for (let z = 0; z < GRID; z++) {
+        const nz = z / SEG;
+        for (let x = 0; x < GRID; x++) {
+          const nx = x / SEG;
+          const bed =
+            -3.4 +
+            0.9 * Math.sin(nx * Math.PI * 5.0 + 0.4) * Math.cos(nz * Math.PI * 4.5 - 0.3) +
+            0.5 * Math.sin((nx + nz) * Math.PI * 8.0);
+          heightData[z * GRID + x] = bed;
         }
-
-        // Top-left sunlit highlight
-        octx.fillStyle = "rgba(116, 178, 72, 0.65)";
-        octx.beginPath();
-        octx.arc(cx - r * 0.22, cy - r * 0.22, r * 0.44, 0, Math.PI * 2);
-        octx.fill();
       }
+      syncTerrainGeometryFull();
 
-      function drawPineTree(x, y, sc, baseR, p, time, isDeep) {
-        const sway = Math.sin(time * 1.0 + p.seed * 6.28) * 0.04;
-        const r = baseR * (isDeep ? 0.96 : 0.88) * sc;
+      for (const [, t] of trees) treeGroup.remove(t.mesh);
+      trees.clear();
+      for (const p of ports) portsGroup.remove(p.mesh);
+      ports.length = 0;
+      for (const s of ships) shipsGroup.remove(s.mesh);
+      ships.length = 0;
+      for (const r of zoneRings) scene.remove(r);
+      zoneRings.length = 0;
 
-        octx.fillStyle = "rgba(8, 16, 12, 0.30)";
-        octx.beginPath();
-        octx.ellipse(x + r * 0.36, y + r * 0.34, r * 0.90, r * 0.78, 0.25, 0, Math.PI * 2);
-        octx.fill();
+      updateShipButton();
+      rebuildTreeSlots();
 
-        const layers = [
-          { scale: 1.00, color: isDeep ? "#0d2b1c" : "#153d24", points: 7 },
-          { scale: 0.72, color: isDeep ? "#153d26" : "#1f5430", points: 7 },
-          { scale: 0.42, color: isDeep ? "#215734" : "#2f703d", points: 6 },
-        ];
+      camState.target.set(0, 0, 0);
+      camState.distance = 105;
+      camState.yaw = 0.42;
+      camState.pitch = 0.88;
+      updateCamera();
+    }
 
-        octx.save();
-        octx.translate(x, y - r * 0.10);
-        for (let l = 0; l < layers.length; l++) {
-          const ly = layers[l];
-          octx.save();
-          octx.rotate(p.angle + l * 0.45 + sway * (l + 1));
-          octx.fillStyle = ly.color;
-          octx.beginPath();
-          const outer = r * ly.scale;
-          const inner = outer * 0.56;
-          for (let i = 0; i < ly.points * 2; i++) {
-            const rad = i % 2 === 0 ? outer : inner;
-            const a = (i / (ly.points * 2)) * Math.PI * 2;
-            const px = Math.cos(a) * rad;
-            const py = Math.sin(a) * rad;
-            if (i === 0) octx.moveTo(px, py);
-            else octx.lineTo(px, py);
+    resetWorld();
+
+    // --- Raycasting & Terrain Brush ---
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    const planeZero = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hitPoint = new THREE.Vector3();
+
+    function raycastWorld(clientX, clientY) {
+      ndc.x = (clientX / window.innerWidth) * 2 - 1;
+      ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObject(terrainMesh, false);
+      if (hits.length > 0) return hits[0].point;
+      if (raycaster.ray.intersectPlane(planeZero, hitPoint)) return hitPoint;
+      return null;
+    }
+
+    let mode = 1; // 1 raise, -1 lower, 0 orbit
+    let brushRadius = Number(brushSizeInput.value);
+    let hasInteracted = false;
+
+    function applyBrush(wx, wz, strength) {
+      const { gx, gz } = worldToGridF(wx, wz);
+      const rGrid = (brushRadius / WORLD_SIZE) * SEG;
+      const minX = Math.max(0, Math.floor(gx - rGrid));
+      const maxX = Math.min(SEG, Math.ceil(gx + rGrid));
+      const minZ = Math.max(0, Math.floor(gz - rGrid));
+      const maxZ = Math.min(SEG, Math.ceil(gz + rGrid));
+
+      const blockRaise = strength > 0 && ports.length > 0;
+      let modified = false;
+
+      for (let z = minZ; z <= maxZ; z++) {
+        const dz = (z - gz) / rGrid;
+        const dz2 = dz * dz;
+        if (dz2 >= 1) continue;
+        const wzCell = (z / SEG - 0.5) * WORLD_SIZE;
+        for (let x = minX; x <= maxX; x++) {
+          const dx = (x - gx) / rGrid;
+          const d2 = dx * dx + dz2;
+          if (d2 >= 1) continue;
+          if (blockRaise) {
+            const wxCell = (x / SEG - 0.5) * WORLD_SIZE;
+            if (isNearPort(wxCell, wzCell, SHIP_ZONE_RADIUS)) continue;
           }
-          octx.closePath();
-          octx.fill();
-          octx.restore();
+          const falloff = (1 - d2) * (1 - d2);
+          const idx = z * GRID + x;
+          const next = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, heightData[idx] + strength * falloff));
+          heightData[idx] = next;
+          modified = true;
         }
-        octx.restore();
       }
 
-      function drawTrees(time, dt) {
-        octx.clearRect(0, 0, vw, vh);
+      if (modified) {
+        if (minX < dirtyMinX) dirtyMinX = minX;
+        if (maxX > dirtyMaxX) dirtyMaxX = maxX;
+        if (minZ < dirtyMinZ) dirtyMinZ = minZ;
+        if (maxZ > dirtyMaxZ) dirtyMaxZ = maxZ;
+        terrainDirty = true;
+        updateTreesNear(wx, wz, brushRadius);
+      }
+    }
 
-        const toDelete = [];
-        const baseRadius = Math.max(9, Math.min(18, Math.min(vw, vh) * 0.021)) * (cam.zoom / WORLD_SCALE);
+    // --- Port & Ship Validation + Drag & Drop ---
+    function evaluatePortSpot(x, z) {
+      if (Math.abs(x) > HALF_WORLD - 6 || Math.abs(z) > HALF_WORLD - 6) {
+        return { valid: false, reason: "Drop on an island shoreline next to water", waterAngle: 0 };
+      }
+      const hC = sampleHeight(x, z);
+      let hasLand = hC >= 0.35;
+      let hasWater = hC < -0.15;
+      let wx = 0, wz = 0, weight = 0;
 
-        for (const [k, t] of trees) {
-          if (t.alive) {
-            t.scale += (1 - t.scale) * Math.min(1, dt * 8.5);
-          } else {
-            t.scale -= t.scale * Math.min(1, dt * 11.0);
-            if (t.scale < 0.03) {
-              toDelete.push(k);
-              continue;
-            }
+      for (const r of [4.2, 7.6]) {
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          const hs = sampleHeight(x + Math.cos(a) * r, z + Math.sin(a) * r);
+          if (hs >= 0.35) hasLand = true;
+          if (hs < -0.25) {
+            hasWater = true;
+            const w = Math.max(0.1, -hs);
+            wx += Math.cos(a) * w;
+            wz += Math.sin(a) * w;
+            weight += w;
           }
+        }
+      }
+      const waterAngle = weight > 0 ? Math.atan2(wx, wz) : 0;
+      const valid = hasLand && hasWater && hC >= -1.2 && hC <= 8.0;
+      return { valid, waterAngle, reason: valid ? "" : "Drop on an island shoreline next to water" };
+    }
 
-          const pos = uvToScreen(t.u, t.v);
-          // Quick off-screen cull when zoomed in
-          const pad = baseRadius * 2.2;
-          if (pos.x < -pad || pos.x > vw + pad || pos.y < -pad || pos.y > vh + pad) {
+    function evaluateShipSpot(x, z) {
+      if (ports.length === 0) return { valid: false, reason: "Place a dock first", angle: 0 };
+      if (ships.length >= MAX_SHIPS) return { valid: false, reason: "All 3 pirate ships placed", angle: 0 };
+      if (sampleHeight(x, z) >= -0.35) return { valid: false, reason: "Drop ships in water close to the dock", angle: 0 };
+
+      let nearest = null, nearestDist = Infinity;
+      for (const p of ports) {
+        const d = Math.hypot(x - p.x, z - p.z);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearest = p;
+        }
+      }
+      if (!nearest || nearestDist > SHIP_ZONE_RADIUS) {
+        return { valid: false, reason: "Spawn pirate ships close to the dock", angle: 0 };
+      }
+      for (const s of ships) {
+        if (Math.hypot(x - s.x, z - s.z) < MIN_SHIP_SEP) {
+          return { valid: false, reason: "Too close to another ship", angle: 0 };
+        }
+      }
+      const toShip = Math.atan2(x - nearest.x, z - nearest.z);
+      return { valid: true, angle: toShip + Math.PI * 0.45, reason: "" };
+    }
+
+    let dragState = null;
+    const portGhost = createPortMesh();
+    const shipGhost = createPirateShipMesh();
+    portGhost.visible = false;
+    shipGhost.visible = false;
+    scene.add(portGhost, shipGhost);
+
+    function startToolbarDrag(kind, e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (kind === "ship") {
+        if (ships.length >= MAX_SHIPS) { showToast("All 3 pirate ships placed"); return; }
+        if (ports.length === 0) { showToast("Place a dock on an island shoreline first"); return; }
+      }
+      input.painting = false;
+      input.orbiting = false;
+      dragState = { kind, pointerId: e.pointerId, valid: false, x: 0, z: 0, angle: 0, waterAngle: 0, reason: "" };
+      if (!hasInteracted) { hasInteracted = true; hintEl.classList.add("hidden"); }
+    }
+
+    function updateToolbarDrag(e) {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const pt = raycastWorld(e.clientX, e.clientY);
+      if (!pt) return;
+      dragState.x = pt.x;
+      dragState.z = pt.z;
+
+      const check = dragState.kind === "port"
+        ? evaluatePortSpot(pt.x, pt.z)
+        : evaluateShipSpot(pt.x, pt.z);
+      dragState.valid = check.valid;
+      dragState.waterAngle = check.waterAngle || 0;
+      dragState.angle = check.angle || 0;
+      dragState.reason = check.reason || "";
+
+      validRing.visible = true;
+      validRing.position.set(pt.x, Math.max(0.25, sampleHeight(pt.x, pt.z) + 0.25), pt.z);
+      validRingMat.color.set(check.valid ? "#5ef29e" : "#ff6b62");
+
+      if (dragState.kind === "port") {
+        portGhost.visible = true;
+        portGhost.position.set(pt.x, Math.max(-0.2, sampleHeight(pt.x, pt.z) * 0.45), pt.z);
+        portGhost.rotation.y = dragState.waterAngle;
+      } else {
+        shipGhost.visible = true;
+        shipGhost.position.set(pt.x, 0.05, pt.z);
+        shipGhost.rotation.y = dragState.angle;
+      }
+    }
+
+    function endToolbarDrag(e) {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const d = dragState;
+      dragState = null;
+      validRing.visible = false;
+      portGhost.visible = false;
+      shipGhost.visible = false;
+
+      if (e.clientY > window.innerHeight - 78) return;
+      if (!d.valid) { if (d.reason) showToast(d.reason); return; }
+
+      if (d.kind === "port") {
+        const mesh = createPortMesh();
+        mesh.position.set(d.x, Math.max(-0.2, sampleHeight(d.x, d.z) * 0.45), d.z);
+        mesh.rotation.y = d.waterAngle;
+        portsGroup.add(mesh);
+        ports.push({ x: d.x, z: d.z, waterAngle: d.waterAngle, mesh });
+
+        const ring = new THREE.Mesh(zoneRingGeo, zoneRingMat);
+        ring.position.set(d.x, 0.28, d.z);
+        ring.visible = false;
+        ring.renderOrder = 4;
+        scene.add(ring);
+        zoneRings.push(ring);
+
+        // Clear nearby trees overlapping dock
+        for (const [, t] of trees) {
+          if (Math.hypot(t.x - d.x, t.z - d.z) < 7.5) t.alive = false;
+        }
+        showToast("Dock built! Drag pirate ships nearby");
+      } else if (d.kind === "ship" && ships.length < MAX_SHIPS) {
+        const mesh = createPirateShipMesh();
+        mesh.position.set(d.x, 0.05, d.z);
+        mesh.rotation.y = d.angle;
+        shipsGroup.add(mesh);
+        ships.push({ x: d.x, z: d.z, angle: d.angle, seed: Math.random(), mesh });
+        updateShipButton();
+      }
+    }
+
+    btnPort.addEventListener("pointerdown", (e) => startToolbarDrag("port", e));
+    btnShip.addEventListener("pointerdown", (e) => startToolbarDrag("ship", e));
+    window.addEventListener("pointermove", updateToolbarDrag);
+    window.addEventListener("pointerup", endToolbarDrag);
+    window.addEventListener("pointercancel", endToolbarDrag);
+
+    // --- Pointer, Touch Pinch & Orbit Controls ---
+    const input = {
+      painting: false,
+      orbiting: false,
+      hovering: false,
+      x: 0,
+      y: 0,
+      lastX: 0,
+      lastY: 0,
+      worldHit: null,
+    };
+
+    let touchPinchPrev = null;
+    let isTouchPinching = false;
+
+    function getTouchPinch(list) {
+      if (!list || list.length < 2) return null;
+      const a = list[0], b = list[1];
+      return {
+        dist: Math.max(10, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)),
+        midX: (a.clientX + b.clientX) * 0.5,
+        midY: (a.clientY + b.clientY) * 0.5,
+      };
+    }
+
+    canvas.addEventListener("touchstart", (e) => {
+      if (dragState) return;
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+        isTouchPinching = true;
+        input.painting = false;
+        input.orbiting = false;
+        touchPinchPrev = getTouchPinch(e.touches);
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("touchmove", (e) => {
+      if (dragState) return;
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+        const cur = getTouchPinch(e.touches);
+        if (cur && touchPinchPrev) {
+          camState.distance *= touchPinchPrev.dist / cur.dist;
+          const dx = cur.midX - touchPinchPrev.midX;
+          const dy = cur.midY - touchPinchPrev.midY;
+          const panSpeed = camState.distance * 0.0014;
+          const sinY = Math.sin(camState.yaw);
+          const cosY = Math.cos(camState.yaw);
+          camState.target.x += (-dx * cosY - dy * sinY) * panSpeed;
+          camState.target.z += (dx * sinY - dy * cosY) * panSpeed;
+          updateCamera();
+        }
+        touchPinchPrev = cur;
+      }
+    }, { passive: false });
+
+    window.addEventListener("touchend", (e) => {
+      if (e.touches.length < 2) {
+        touchPinchPrev = null;
+        if (e.touches.length === 0) isTouchPinching = false;
+      }
+    }, { passive: true });
+    window.addEventListener("touchcancel", () => {
+      touchPinchPrev = null;
+      isTouchPinching = false;
+    }, { passive: true });
+
+    document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
+    document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (dragState || isTouchPinching) return;
+      if (!hasInteracted) { hasInteracted = true; hintEl.classList.add("hidden"); }
+      input.x = input.lastX = e.clientX;
+      input.y = input.lastY = e.clientY;
+
+      if (e.button === 2 || e.button === 1 || mode === 0) {
+        input.orbiting = true;
+        input.painting = false;
+      } else {
+        input.painting = true;
+        input.worldHit = raycastWorld(e.clientX, e.clientY);
+        if (input.worldHit) applyBrush(input.worldHit.x, input.worldHit.z, 0.52 * mode);
+      }
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      input.hovering = e.pointerType === "mouse";
+      if (dragState || isTouchPinching) return;
+
+      const dx = e.clientX - input.lastX;
+      const dy = e.clientY - input.lastY;
+      input.x = e.clientX;
+      input.y = e.clientY;
+
+      if (input.orbiting) {
+        camState.yaw -= dx * 0.0065;
+        camState.pitch += dy * 0.0055;
+        updateCamera();
+      } else {
+        input.worldHit = raycastWorld(e.clientX, e.clientY);
+      }
+
+      input.lastX = e.clientX;
+      input.lastY = e.clientY;
+    });
+
+    window.addEventListener("pointerup", () => {
+      input.painting = false;
+      input.orbiting = false;
+    });
+    window.addEventListener("pointercancel", () => {
+      input.painting = false;
+      input.orbiting = false;
+    });
+    canvas.addEventListener("pointerleave", () => {
+      input.hovering = false;
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      camState.distance *= Math.exp(e.deltaY * 0.0012);
+      updateCamera();
+    }, { passive: false });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    // --- Toolbar actions ---
+    function setMode(next) {
+      mode = next;
+      btnRaise.classList.toggle("active", next === 1);
+      btnLower.classList.toggle("active", next === -1);
+      btnOrbit.classList.toggle("active", next === 0);
+    }
+    btnRaise.addEventListener("click", () => setMode(1));
+    btnLower.addEventListener("click", () => setMode(-1));
+    btnOrbit.addEventListener("click", () => setMode(0));
+
+    brushSizeInput.addEventListener("input", () => {
+      brushRadius = Number(brushSizeInput.value);
+    });
+
+    btnZoomIn.addEventListener("click", () => {
+      camState.distance /= 1.32;
+      updateCamera();
+    });
+    btnZoomOut.addEventListener("click", () => {
+      camState.distance *= 1.32;
+      updateCamera();
+    });
+    btnReset.addEventListener("click", () => resetWorld());
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- Animation Loop ---
+    let lastTime = performance.now();
+    const startTime = lastTime;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+      const t = (now - startTime) / 1000;
+
+      // Active terrain painting
+      if (input.painting && !dragState && !isTouchPinching && mode !== 0) {
+        const hit = raycastWorld(input.x, input.y);
+        if (hit) {
+          input.worldHit = hit;
+          applyBrush(hit.x, hit.z, 7.6 * mode * dt);
+        }
+      }
+
+      flushDirtyTerrain();
+
+      // Update water shader time
+      waterMat.uniforms.uTime.value = t;
+
+      // Subtle brush cursor ring
+      if (!dragState && mode !== 0 && input.worldHit && (input.painting || input.hovering)) {
+        brushRing.visible = true;
+        brushRing.position.set(input.worldHit.x, Math.max(0.28, input.worldHit.y + 0.28), input.worldHit.z);
+        brushRing.scale.setScalar(brushRadius);
+        brushRingMat.color.set(mode > 0 ? "#ffe9a8" : "#9fe3ff");
+      } else {
+        brushRing.visible = false;
+      }
+
+      // Show harbour zone rings when dragging a ship or raising terrain
+      const showZone = (dragState && dragState.kind === "ship") || (!dragState && input.painting && mode === 1);
+      for (const r of zoneRings) {
+        r.visible = showZone;
+        r.material.color.set(dragState && dragState.kind === "ship" ? "#9ee8ff" : "#ffd5a8");
+        r.material.opacity = dragState && dragState.kind === "ship" ? 0.52 : 0.34;
+      }
+
+      // Animate 3D trees with pop-in/shrink & subtle wind sway
+      const toRemove = [];
+      for (const [k, tree] of trees) {
+        if (tree.alive) {
+          tree.scale += (1 - tree.scale) * Math.min(1, dt * 8.0);
+        } else {
+          tree.scale -= tree.scale * Math.min(1, dt * 10.0);
+          if (tree.scale < 0.03) {
+            treeGroup.remove(tree.mesh);
+            toRemove.push(k);
             continue;
           }
-
-          const sc = t.scale * t.scaleBase;
-          if (t.kind === "palm") {
-            drawPalm(pos.x, pos.y, sc, baseRadius * 1.10, t, time);
-          } else if (t.kind === "leaf") {
-            drawLeafTree(pos.x, pos.y, sc, baseRadius, t, time);
-          } else {
-            drawPineTree(pos.x, pos.y, sc, baseRadius, t, time, t.kind === "deepPine");
-          }
         }
+        tree.mesh.scale.setScalar(tree.scale * tree.scaleBase);
 
-        for (let i = 0; i < toDelete.length; i++) {
-          trees.delete(toDelete[i]);
+        // Subtle organic wind sway from the base + extra gentle crown flutter
+        const gust = Math.sin(t * 1.45 + tree.seed * 6.28 + tree.x * 0.05);
+        const cross = Math.cos(t * 1.05 + tree.seed * 11.4 + tree.z * 0.05);
+        const swayAmp = tree.kind === "palm" ? 0.065 : tree.kind === "leaf" ? 0.042 : 0.028;
+        tree.mesh.rotation.z = gust * swayAmp;
+        tree.mesh.rotation.x = cross * swayAmp * 0.7;
+        if (tree.mesh.userData.crown) {
+          tree.mesh.userData.crown.rotation.z = gust * (swayAmp * 1.15);
+          tree.mesh.userData.crown.rotation.x = cross * (swayAmp * 0.85);
         }
+      }
+      for (const k of toRemove) trees.delete(k);
 
-        // Brush cursor ring (only visible while actively painting or hovering with mouse)
-        if (!dragState && (pointer.painting || (pointer.hovering && pointer.hasMoved)) && pointers.size < 2) {
-          octx.save();
-          octx.strokeStyle = mode > 0 ? "rgba(255, 240, 195, 0.78)" : "rgba(165, 228, 255, 0.78)";
-          octx.fillStyle = mode > 0 ? "rgba(255, 220, 145, 0.12)" : "rgba(110, 200, 255, 0.12)";
-          octx.lineWidth = 2;
-          octx.beginPath();
-          octx.arc(pointer.x, pointer.y, brushRadiusPx, 0, Math.PI * 2);
-          octx.fill();
-          octx.stroke();
-          octx.restore();
+      // Animate pirate ships gently bobbing on the 3D waves with fluttering flags
+      for (const s of ships) {
+        const bob = Math.sin(t * 1.8 + s.seed * 6.28) * 0.14;
+        const roll = Math.sin(t * 1.3 + s.seed * 10.0) * 0.055;
+        const pitch = Math.cos(t * 1.5 + s.seed * 7.5) * 0.038;
+        s.mesh.position.y = 0.05 + bob;
+        s.mesh.rotation.z = roll;
+        s.mesh.rotation.x = pitch;
+        if (s.mesh.userData.flag) {
+          s.mesh.userData.flag.rotation.y = Math.PI * 0.5 + Math.sin(t * 6.8 + s.seed * 9.0) * 0.24;
         }
       }
 
-      // --- Terrain painting (respects current camera pan & zoom) ---
-      function applyBrush(screenX, screenY, strength) {
-        const uv = screenToUv(screenX, screenY);
-        const rxUv = (brushRadiusPx / vw) / cam.zoom;
-        const ryUv = (brushRadiusPx / vh) / cam.zoom;
+      renderer.render(scene, camera);
+    }
 
-        const minX = Math.max(0, Math.floor((uv.u - rxUv) * (GRID_W - 1)));
-        const maxX = Math.min(GRID_W - 1, Math.ceil((uv.u + rxUv) * (GRID_W - 1)));
-        const minY = Math.max(0, Math.floor((uv.v - ryUv) * (GRID_H - 1)));
-        const maxY = Math.min(GRID_H - 1, Math.ceil((uv.v + ryUv) * (GRID_H - 1)));
-
-        const cx = uv.u * (GRID_W - 1);
-        const cy = uv.v * (GRID_H - 1);
-        const rx = rxUv * (GRID_W - 1);
-        const ry = ryUv * (GRID_H - 1);
-        if (rx <= 0 || ry <= 0) return;
-
-        const blockRaise = strength > 0 && ports.length > 0;
-        let modified = false;
-
-        for (let y = minY; y <= maxY; y++) {
-          const dy = (y - cy) / ry;
-          const dy2 = dy * dy;
-          if (dy2 >= 1) continue;
-          const row = y * GRID_W;
-          const cellV = y / (GRID_H - 1);
-          for (let x = minX; x <= maxX; x++) {
-            const dx = (x - cx) / rx;
-            const d2 = dx * dx + dy2;
-            if (d2 >= 1) continue;
-            if (blockRaise) {
-              const cellU = x / (GRID_W - 1);
-              if (isNearPort(cellU, cellV, MAX_SHIP_DIST_FROM_PORT)) continue;
-            }
-            const falloff = (1 - d2) * (1 - d2);
-            const idx = row + x;
-            const next = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, heightData[idx] + strength * falloff));
-            heightData[idx] = next;
-            packHeightAt(idx, next);
-            modified = true;
-          }
-        }
-
-        if (modified) {
-          if (minY < dirtyMinY) dirtyMinY = minY;
-          if (maxY > dirtyMaxY) dirtyMaxY = maxY;
-          heightDirty = true;
-          updateTreesNearBrush(uv.u, uv.v, rxUv, ryUv);
-        }
-      }
-
-      function paintStroke(x0, y0, x1, y1, dt) {
-        const dist = Math.hypot(x1 - x0, y1 - y0);
-        const step = Math.max(6, brushRadiusPx * 0.25);
-        const steps = Math.max(1, Math.ceil(dist / step));
-        const deltaPerSec = 0.62 * mode;
-        const amt = (deltaPerSec * dt) / Math.sqrt(steps);
-        for (let i = 1; i <= steps; i++) {
-          const t = i / steps;
-          applyBrush(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, amt);
-        }
-      }
-
-      // --- Resize ---
-      function resize() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        vw = window.innerWidth;
-        vh = window.innerHeight;
-
-        glCanvas.width = Math.round(vw * dpr);
-        glCanvas.height = Math.round(vh * dpr);
-        gl.viewport(0, 0, glCanvas.width, glCanvas.height);
-        gl.uniform2f(uResolutionLoc, vw, vh);
-
-        overlayCanvas.width = Math.round(vw * dpr);
-        overlayCanvas.height = Math.round(vh * dpr);
-        octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-      window.addEventListener("resize", resize);
-      resize();
-      resetWorld();
-
-      // --- Input handlers (paint with 1 pointer, pinch-zoom + pan with 2 fingers, wheel + button zoom) ---
-      let touchPinchPrev = null; // { dist, midX, midY }
-      let isTouchPinching = false;
-
-      function getTouchPinch(touchList) {
-        if (!touchList || touchList.length < 2) return null;
-        const a = touchList[0];
-        const b = touchList[1];
-        return {
-          dist: Math.max(10, Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY)),
-          midX: (a.clientX + b.clientX) * 0.5,
-          midY: (a.clientY + b.clientY) * 0.5,
-        };
-      }
-
-      function applyPinchZoom(prev, cur) {
-        if (!prev || !cur) return;
-        const anchor = screenToUv(prev.midX, prev.midY);
-        const scaleFactor = cur.dist / prev.dist;
-        cam.zoom = Math.max(cam.minZoom, Math.min(cam.maxZoom, cam.zoom * scaleFactor));
-        cam.x = anchor.u - (cur.midX / vw) / cam.zoom;
-        cam.y = anchor.v - (cur.midY / vh) / cam.zoom;
-        clampCam();
-      }
-
-      // Native touch events for rock-solid pinch-zoom & pan on iOS Safari and Android Chrome
-      glCanvas.addEventListener(
-        "touchstart",
-        (e) => {
-          if (dragState) return;
-          if (e.touches.length >= 2) {
-            e.preventDefault();
-            isTouchPinching = true;
-            pointer.painting = false;
-            touchPinchPrev = getTouchPinch(e.touches);
-          }
-        },
-        { passive: false }
-      );
-
-      glCanvas.addEventListener(
-        "touchmove",
-        (e) => {
-          if (dragState) return;
-          if (e.touches.length >= 2) {
-            e.preventDefault();
-            isTouchPinching = true;
-            pointer.painting = false;
-            const cur = getTouchPinch(e.touches);
-            applyPinchZoom(touchPinchPrev, cur);
-            touchPinchPrev = cur;
-          }
-        },
-        { passive: false }
-      );
-
-      function onTouchEnd(e) {
-        if (e.touches.length < 2) {
-          touchPinchPrev = null;
-          if (isTouchPinching && e.touches.length === 0) {
-            isTouchPinching = false;
-          }
-        }
-      }
-      window.addEventListener("touchend", onTouchEnd, { passive: true });
-      window.addEventListener("touchcancel", onTouchEnd, { passive: true });
-
-      // Prevent Safari page-level gesture zoom from hijacking pinch
-      document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });
-      document.addEventListener("gesturechange", (e) => e.preventDefault(), { passive: false });
-
-      function getPointerPinch() {
-        const list = Array.from(pointers.values());
-        if (list.length < 2) return null;
-        const a = list[0];
-        const b = list[1];
-        return {
-          dist: Math.max(10, Math.hypot(b.x - a.x, b.y - a.y)),
-          midX: (a.x + b.x) * 0.5,
-          midY: (a.y + b.y) * 0.5,
-        };
-      }
-
-      function onPointerDown(e) {
-        if (dragState) return;
-        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        pointer.hasMoved = true;
-
-        // Avoid setPointerCapture on touch so multi-touch pinch always fires cleanly
-        if (e.pointerType === "mouse") {
-          try {
-            glCanvas.setPointerCapture(e.pointerId);
-          } catch (_) {}
-        }
-
-        if (pointers.size === 1 && !isTouchPinching) {
-          pointer.painting = true;
-          pointer.x = e.clientX;
-          pointer.y = e.clientY;
-          pointer.lastX = e.clientX;
-          pointer.lastY = e.clientY;
-          if (!hasPainted) {
-            hasPainted = true;
-            hintEl.classList.add("hidden");
-          }
-          applyBrush(e.clientX, e.clientY, 0.036 * mode);
-        } else if (pointers.size >= 2) {
-          pointer.painting = false;
-          pinchPrev = getPointerPinch();
-        }
-      }
-
-      function onPointerMove(e) {
-        pointer.hovering = e.pointerType === "mouse";
-        pointer.hasMoved = true;
-
-        if (pointers.has(e.pointerId)) {
-          pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        }
-
-        if (isTouchPinching) return;
-
-        if (pointers.size >= 2) {
-          const cur = getPointerPinch();
-          applyPinchZoom(pinchPrev, cur);
-          pinchPrev = cur;
-          return;
-        }
-
-        pointer.x = e.clientX;
-        pointer.y = e.clientY;
-      }
-
-      function onPointerUp(e) {
-        pointers.delete(e.pointerId);
-        if (pointers.size < 2) {
-          pinchPrev = null;
-        }
-        pointer.painting = false;
-        if (pointers.size === 0) {
-          isTouchPinching = false;
-        }
-      }
-
-      function onWheel(e) {
-        e.preventDefault();
-        const factor = Math.exp(-e.deltaY * 0.0018);
-        zoomAt(e.clientX, e.clientY, cam.zoom * factor);
-      }
-
-      glCanvas.addEventListener("pointerdown", onPointerDown);
-      glCanvas.addEventListener("pointermove", onPointerMove);
-      window.addEventListener("pointerup", onPointerUp);
-      window.addEventListener("pointercancel", onPointerUp);
-      glCanvas.addEventListener("pointerleave", () => {
-        pointer.hovering = false;
-      });
-      glCanvas.addEventListener("wheel", onWheel, { passive: false });
-      glCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
-
-      // Toolbar controls
-      btnRaise.addEventListener("click", () => {
-        mode = 1;
-        btnRaise.classList.add("active");
-        btnLower.classList.remove("active");
-      });
-
-      btnLower.addEventListener("click", () => {
-        mode = -1;
-        btnLower.classList.add("active");
-        btnRaise.classList.remove("active");
-      });
-
-      btnZoomIn.addEventListener("click", () => {
-        zoomAt(vw * 0.5, vh * 0.5, cam.zoom * 1.35);
-      });
-
-      btnZoomOut.addEventListener("click", () => {
-        zoomAt(vw * 0.5, vh * 0.5, cam.zoom / 1.35);
-      });
-
-      brushSizeInput.addEventListener("input", () => {
-        brushRadiusPx = Number(brushSizeInput.value);
-      });
-
-      btnReset.addEventListener("click", () => {
-        resetWorld();
-      });
-
-      // --- Port & Pirate Ship validation + rendering + drag-and-drop ---
-      function evaluatePortSpot(u, v) {
-        if (u < 0.01 || u > 0.99 || v < 0.01 || v > 0.99) {
-          return { valid: false, reason: "Drop on an island shoreline next to water", waterAngle: 0 };
-        }
-        const aspect = vw / Math.max(vh, 1);
-        const hC = sampleHeightCPU(u, v);
-
-        // Sample a ring around the cursor to detect both island land and adjacent water
-        let hasLand = hC >= WATER_LEVEL + 0.010;
-        let hasWater = hC < WATER_LEVEL - 0.006;
-        let waterVecX = 0;
-        let waterVecY = 0;
-        let waterWeight = 0;
-
-        const radii = [0.018 / WORLD_SCALE, 0.032 / WORLD_SCALE];
-        const steps = 16;
-        for (let ri = 0; ri < radii.length; ri++) {
-          const r = radii[ri];
-          for (let i = 0; i < steps; i++) {
-            const a = (i / steps) * Math.PI * 2;
-            const su = u + (Math.cos(a) * r) / aspect;
-            const sv = v + Math.sin(a) * r;
-            const hs = sampleHeightCPU(su, sv);
-            if (hs >= WATER_LEVEL + 0.012) {
-              hasLand = true;
-            }
-            if (hs < WATER_LEVEL - 0.008) {
-              hasWater = true;
-              const w = Math.max(0.01, WATER_LEVEL - hs);
-              waterVecX += Math.cos(a) * w;
-              waterVecY += Math.sin(a) * w;
-              waterWeight += w;
-            }
-          }
-        }
-
-        const waterAngle = waterWeight > 0 ? Math.atan2(waterVecY, waterVecX) : 0;
-        const valid = hasLand && hasWater && hC >= WATER_LEVEL - 0.045 && hC <= 0.72;
-        return {
-          valid,
-          waterAngle,
-          reason: valid ? "" : "Drop on an island shoreline next to water",
-        };
-      }
-
-      function evaluateShipSpot(u, v) {
-        if (ports.length === 0) {
-          return { valid: false, reason: "Place a port first", angle: 0 };
-        }
-        if (ships.length >= MAX_SHIPS) {
-          return { valid: false, reason: "All 3 pirate ships placed", angle: 0 };
-        }
-        const h = sampleHeightCPU(u, v);
-        if (h >= WATER_LEVEL - 0.012) {
-          return { valid: false, reason: "Drop ships in water close to the port", angle: 0 };
-        }
-
-        const aspect = vw / Math.max(vh, 1);
-        let nearest = null;
-        let nearestDist = Infinity;
-        for (let i = 0; i < ports.length; i++) {
-          const p = ports[i];
-          const du = (u - p.u) * aspect;
-          const dv = v - p.v;
-          const d = Math.hypot(du, dv);
-          if (d < nearestDist) {
-            nearestDist = d;
-            nearest = p;
-          }
-        }
-
-        if (!nearest || nearestDist > MAX_SHIP_DIST_FROM_PORT) {
-          return { valid: false, reason: "Spawn pirate ships close to the port", angle: 0 };
-        }
-
-        // Prevent stacking directly on top of another ship
-        for (let i = 0; i < ships.length; i++) {
-          const s = ships[i];
-          const du = (u - s.u) * aspect;
-          const dv = v - s.v;
-          if (Math.hypot(du, dv) < MIN_SHIP_SEP) {
-            return { valid: false, reason: "Too close to another ship", angle: 0 };
-          }
-        }
-
-        // Face gently tangent/along the harbour opening
-        const toShip = Math.atan2(v - nearest.v, (u - nearest.u) * aspect);
-        return { valid: true, angle: toShip + Math.PI * 0.42, reason: "" };
-      }
-
-      function drawPortShape(x, y, waterAngle, scale, alpha) {
-        const s = Math.max(0.25, scale);
-        octx.save();
-        octx.globalAlpha = alpha;
-        octx.translate(x, y);
-        octx.rotate(waterAngle);
-
-        // Pier shadow on water
-        octx.fillStyle = "rgba(6, 18, 24, 0.34)";
-        octx.fillRect(-4 * s, -6 * s, 30 * s, 16 * s);
-
-        // Main wooden pier extending out (+X = toward water)
-        octx.fillStyle = "#8a5a32";
-        octx.strokeStyle = "#4d2f18";
-        octx.lineWidth = Math.max(1, 1.4 * s);
-        octx.beginPath();
-        octx.roundRect(-6 * s, -8 * s, 31 * s, 16 * s, 2 * s);
-        octx.fill();
-        octx.stroke();
-
-        // Pier plank lines
-        octx.strokeStyle = "rgba(60, 34, 15, 0.55)";
-        octx.lineWidth = Math.max(0.8, 1 * s);
-        for (let px = -2; px <= 22; px += 4.5) {
-          octx.beginPath();
-          octx.moveTo(px * s, -7.2 * s);
-          octx.lineTo(px * s, 7.2 * s);
-          octx.stroke();
-        }
-
-        // Mooring pilings / bollards
-        octx.fillStyle = "#472c18";
-        const posts = [
-          [4, -8.5], [14, -8.5], [23.5, -7.8],
-          [4, 8.5], [14, 8.5], [23.5, 7.8],
-        ];
-        for (let i = 0; i < posts.length; i++) {
-          octx.beginPath();
-          octx.arc(posts[i][0] * s, posts[i][1] * s, 2.2 * s, 0, Math.PI * 2);
-          octx.fill();
-        }
-
-        // Side cross-dock T-head at tip
-        octx.fillStyle = "#7d502b";
-        octx.strokeStyle = "#4d2f18";
-        octx.lineWidth = Math.max(1, 1.3 * s);
-        octx.beginPath();
-        octx.roundRect(18 * s, -14 * s, 7.5 * s, 28 * s, 2 * s);
-        octx.fill();
-        octx.stroke();
-
-        // Harbour dockhouse on the land side (-X)
-        octx.fillStyle = "rgba(10, 14, 10, 0.28)";
-        octx.fillRect(-20 * s, -11 * s, 16 * s, 26 * s);
-
-        octx.fillStyle = "#efe0c4";
-        octx.strokeStyle = "#4d3522";
-        octx.lineWidth = Math.max(1, 1.4 * s);
-        octx.beginPath();
-        octx.roundRect(-22 * s, -13 * s, 15 * s, 24 * s, 2 * s);
-        octx.fill();
-        octx.stroke();
-
-        // Pitched terracotta roof
-        octx.fillStyle = "#b84a39";
-        octx.beginPath();
-        octx.roundRect(-23.5 * s, -14.5 * s, 17.5 * s, 27 * s, 2 * s);
-        octx.fill();
-        octx.stroke();
-
-        // Roof ridge highlight
-        octx.strokeStyle = "#e07b67";
-        octx.lineWidth = Math.max(1, 2 * s);
-        octx.beginPath();
-        octx.moveTo(-14.8 * s, -13.5 * s);
-        octx.lineTo(-14.8 * s, 11.5 * s);
-        octx.stroke();
-
-        // Tiny cargo crates on dock
-        octx.fillStyle = "#c9964c";
-        octx.fillRect(-2 * s, -5.5 * s, 4.5 * s, 4.5 * s);
-        octx.fillStyle = "#b07d39";
-        octx.fillRect(1 * s, 1.8 * s, 4.0 * s, 4.0 * s);
-
-        octx.restore();
-      }
-
-      function drawPirateShipShape(x, y, angle, scale, time, seed, alpha) {
-        const s = Math.max(0.25, scale);
-        const bob = Math.sin(time * 2.1 + seed * 6.28) * 1.4 * s;
-        const sway = Math.sin(time * 1.6 + seed * 11.3) * 0.06;
-
-        octx.save();
-        octx.globalAlpha = alpha;
-        octx.translate(x, y + bob);
-        octx.rotate(angle + sway);
-
-        // Gentle water wake ring
-        const wakePulse = 0.5 + 0.5 * Math.sin(time * 2.4 + seed * 5.0);
-        octx.strokeStyle = `rgba(215, 245, 255, ${(0.18 + 0.14 * wakePulse).toFixed(2)})`;
-        octx.lineWidth = Math.max(1, 1.4 * s);
-        octx.beginPath();
-        octx.ellipse(0, 0, (19 + wakePulse * 3.5) * s, (8.5 + wakePulse * 2.0) * s, 0, 0, Math.PI * 2);
-        octx.stroke();
-
-        // Hull shadow in water
-        octx.fillStyle = "rgba(3, 12, 20, 0.36)";
-        octx.beginPath();
-        octx.ellipse(2 * s, 3 * s, 17 * s, 7.5 * s, 0, 0, Math.PI * 2);
-        octx.fill();
-
-        // Bowsprit pointing forward (+X)
-        octx.strokeStyle = "#4d2f18";
-        octx.lineWidth = Math.max(1.2, 2.2 * s);
-        octx.beginPath();
-        octx.moveTo(14 * s, 0);
-        octx.lineTo(23 * s, 0);
-        octx.stroke();
-
-        // Curved wooden hull
-        octx.fillStyle = "#3c2618";
-        octx.strokeStyle = "#1c110a";
-        octx.lineWidth = Math.max(1, 1.5 * s);
-        octx.beginPath();
-        octx.moveTo(17 * s, 0);
-        octx.quadraticCurveTo(8 * s, -8.5 * s, -12 * s, -6.5 * s);
-        octx.lineTo(-16 * s, -4.5 * s);
-        octx.lineTo(-16 * s, 4.5 * s);
-        octx.lineTo(-12 * s, 6.5 * s);
-        octx.quadraticCurveTo(8 * s, 8.5 * s, 17 * s, 0);
-        octx.closePath();
-        octx.fill();
-        octx.stroke();
-
-        // Inner timber deck
-        octx.fillStyle = "#7c5230";
-        octx.beginPath();
-        octx.moveTo(13 * s, 0);
-        octx.quadraticCurveTo(6 * s, -5.8 * s, -10.5 * s, -4.4 * s);
-        octx.lineTo(-13 * s, -3.0 * s);
-        octx.lineTo(-13 * s, 3.0 * s);
-        octx.lineTo(-10.5 * s, 4.4 * s);
-        octx.quadraticCurveTo(6 * s, 5.8 * s, 13 * s, 0);
-        octx.closePath();
-        octx.fill();
-
-        // Aft & main billowing sails
-        const sails = [
-          { sx: -5 * s, len: 11.5 * s, curve: 4.0 * s },
-          { sx: 4.5 * s, len: 13.5 * s, curve: 5.0 * s },
-        ];
-        for (let i = 0; i < sails.length; i++) {
-          const sl = sails[i];
-          // Mast yard
-          octx.strokeStyle = "#2d1a0e";
-          octx.lineWidth = Math.max(1, 1.8 * s);
-          octx.beginPath();
-          octx.moveTo(sl.sx, -sl.len * 0.55);
-          octx.lineTo(sl.sx, sl.len * 0.55);
-          octx.stroke();
-
-          // Billowing cream canvas
-          octx.fillStyle = i === 1 ? "#f2eadb" : "#e3d6c1";
-          octx.strokeStyle = "rgba(82, 62, 42, 0.5)";
-          octx.lineWidth = Math.max(0.8, 1 * s);
-          octx.beginPath();
-          octx.moveTo(sl.sx, -sl.len * 0.55);
-          octx.quadraticCurveTo(sl.sx + sl.curve, 0, sl.sx, sl.len * 0.55);
-          octx.quadraticCurveTo(sl.sx + sl.curve * 0.35, 0, sl.sx, -sl.len * 0.55);
-          octx.fill();
-          octx.stroke();
-        }
-
-        // Tiny fluttering black pirate flag (Jolly Roger pennant)
-        const wave = Math.sin(time * 7.5 + seed * 9.0) * 1.6 * s;
-        octx.fillStyle = "#171412";
-        octx.beginPath();
-        octx.moveTo(4.5 * s, 0);
-        octx.lineTo(-3.5 * s, -2.5 * s + wave);
-        octx.lineTo(-2.5 * s, 0 + wave * 0.6);
-        octx.lineTo(-4.0 * s, 2.2 * s + wave);
-        octx.closePath();
-        octx.fill();
-
-        // Tiny skull dot on flag
-        octx.fillStyle = "#f4f1ea";
-        octx.beginPath();
-        octx.arc(0.8 * s, wave * 0.25, 1.1 * s, 0, Math.PI * 2);
-        octx.fill();
-
-        octx.restore();
-      }
-
-      function drawPortsAndShips(time, dt) {
-        const baseScale = Math.max(0.75, Math.min(1.4, Math.min(vw, vh) / 720)) * (cam.zoom / WORLD_SCALE);
-
-        // Show harbour zone rings when dragging a ship, or subtly while raising terrain
-        const showShipZone = dragState && dragState.kind === "ship";
-        const showProtectedZone = !dragState && mode > 0 && pointer.painting;
-        if ((showShipZone || showProtectedZone) && ports.length > 0) {
-          octx.save();
-          octx.setLineDash([7, 6]);
-          octx.strokeStyle = showShipZone ? "rgba(180, 240, 255, 0.55)" : "rgba(255, 220, 180, 0.36)";
-          octx.fillStyle = showShipZone ? "rgba(110, 210, 245, 0.08)" : "rgba(255, 195, 145, 0.05)";
-          octx.lineWidth = showShipZone ? 2 : 1.5;
-          const rx = (MAX_SHIP_DIST_FROM_PORT / (vw / Math.max(vh, 1))) * vw * cam.zoom;
-          const ry = MAX_SHIP_DIST_FROM_PORT * vh * cam.zoom;
-          for (let i = 0; i < ports.length; i++) {
-            const p = uvToScreen(ports[i].u, ports[i].v);
-            octx.beginPath();
-            octx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
-            octx.fill();
-            octx.stroke();
-          }
-          octx.restore();
-        }
-
-        // Draw placed ports
-        for (let i = 0; i < ports.length; i++) {
-          const p = ports[i];
-          p.scale += (1 - p.scale) * Math.min(1, dt * 10);
-          const pos = uvToScreen(p.u, p.v);
-          drawPortShape(pos.x, pos.y, p.waterAngle, baseScale * p.scale, 1.0);
-        }
-
-        // Draw placed pirate ships
-        for (let i = 0; i < ships.length; i++) {
-          const s = ships[i];
-          s.scale += (1 - s.scale) * Math.min(1, dt * 10);
-          const pos = uvToScreen(s.u, s.v);
-          drawPirateShipShape(pos.x, pos.y, s.angle, baseScale * s.scale, time, s.seed, 1.0);
-        }
-
-        // Draw active drag preview under cursor/finger
-        if (dragState) {
-          const ok = dragState.valid;
-          octx.save();
-          octx.strokeStyle = ok ? "rgba(105, 245, 165, 0.92)" : "rgba(255, 105, 95, 0.92)";
-          octx.fillStyle = ok ? "rgba(80, 235, 145, 0.16)" : "rgba(255, 90, 80, 0.16)";
-          octx.lineWidth = 2.5;
-          octx.beginPath();
-          octx.arc(dragState.x, dragState.y, 28 * Math.min(1.3, baseScale), 0, Math.PI * 2);
-          octx.fill();
-          octx.stroke();
-          octx.restore();
-
-          if (dragState.kind === "port") {
-            drawPortShape(dragState.x, dragState.y, dragState.waterAngle, baseScale, 0.88);
-          } else {
-            drawPirateShipShape(dragState.x, dragState.y, dragState.angle, baseScale, time, 0.3, 0.88);
-          }
-        }
-      }
-
-      function clearTreesNear(u, v, radius) {
-        const aspect = vw / Math.max(vh, 1);
-        const r2 = radius * radius;
-        for (const [, t] of trees) {
-          const du = (t.u - u) * aspect;
-          const dv = t.v - v;
-          if (du * du + dv * dv < r2) {
-            t.alive = false;
-          }
-        }
-      }
-
-      function startToolbarDrag(kind, e) {
-        e.preventDefault();
-        e.stopPropagation();
-
-        if (kind === "ship") {
-          if (ships.length >= MAX_SHIPS) {
-            showToast("All 3 pirate ships placed");
-            return;
-          }
-          if (ports.length === 0) {
-            showToast("Place a port on an island shoreline first");
-            return;
-          }
-        }
-
-        pointer.painting = false;
-        const uv = screenToUv(e.clientX, e.clientY);
-        const check = kind === "port" ? evaluatePortSpot(uv.u, uv.v) : evaluateShipSpot(uv.u, uv.v);
-
-        dragState = {
-          kind,
-          pointerId: e.pointerId,
-          x: e.clientX,
-          y: e.clientY,
-          u: uv.u,
-          v: uv.v,
-          valid: check.valid,
-          waterAngle: check.waterAngle || 0,
-          angle: check.angle || 0,
-          reason: check.reason || "",
-        };
-
-        if (!hasPainted) {
-          hasPainted = true;
-          hintEl.classList.add("hidden");
-        }
-      }
-
-      function onDragMove(e) {
-        if (!dragState || e.pointerId !== dragState.pointerId) return;
-        dragState.x = e.clientX;
-        dragState.y = e.clientY;
-        const uv = screenToUv(e.clientX, e.clientY);
-        dragState.u = uv.u;
-        dragState.v = uv.v;
-        const check = dragState.kind === "port" ? evaluatePortSpot(uv.u, uv.v) : evaluateShipSpot(uv.u, uv.v);
-        dragState.valid = check.valid;
-        dragState.waterAngle = check.waterAngle || 0;
-        dragState.angle = check.angle || 0;
-        dragState.reason = check.reason || "";
-      }
-
-      function onDragEnd(e) {
-        if (!dragState || e.pointerId !== dragState.pointerId) return;
-        const d = dragState;
-        dragState = null;
-
-        // Ignore if released right back over the bottom toolbar
-        const overToolbar = e.clientY > vh - 76;
-        if (overToolbar) return;
-
-        if (!d.valid) {
-          if (d.reason) showToast(d.reason);
-          return;
-        }
-
-        if (d.kind === "port") {
-          ports.push({
-            u: d.u,
-            v: d.v,
-            waterAngle: d.waterAngle,
-            scale: 0.1,
-          });
-          clearTreesNear(d.u, d.v, 0.044 / WORLD_SCALE);
-          showToast("Port built! Drag pirate ships nearby");
-        } else if (d.kind === "ship" && ships.length < MAX_SHIPS) {
-          ships.push({
-            u: d.u,
-            v: d.v,
-            angle: d.angle,
-            seed: Math.random(),
-            scale: 0.1,
-          });
-          updateShipButton();
-        }
-      }
-
-      btnPort.addEventListener("pointerdown", (e) => startToolbarDrag("port", e));
-      btnShip.addEventListener("pointerdown", (e) => startToolbarDrag("ship", e));
-      window.addEventListener("pointermove", onDragMove);
-      window.addEventListener("pointerup", onDragEnd);
-      window.addEventListener("pointercancel", onDragEnd);
-
-      // --- Main loop ---
-      let lastTime = performance.now();
-      let startTime = lastTime;
-
-      function frame(now) {
-        const dt = Math.min((now - lastTime) / 1000, 0.05);
-        lastTime = now;
-        const elapsed = (now - startTime) / 1000;
-
-        if (!dragState && pointer.painting && pointers.size === 1) {
-          paintStroke(pointer.lastX, pointer.lastY, pointer.x, pointer.y, dt);
-          pointer.lastX = pointer.x;
-          pointer.lastY = pointer.y;
-        }
-
-        if (heightDirty) {
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, heightTex);
-          if (fullDirty || dirtyMaxY < dirtyMinY) {
-            gl.texImage2D(
-              gl.TEXTURE_2D,
-              0,
-              gl.RGBA,
-              GRID_W,
-              GRID_H,
-              0,
-              gl.RGBA,
-              gl.UNSIGNED_BYTE,
-              texData
-            );
-            fullDirty = false;
-          } else {
-            const rowCount = dirtyMaxY - dirtyMinY + 1;
-            const startByte = dirtyMinY * GRID_W * 4;
-            const endByte = (dirtyMaxY + 1) * GRID_W * 4;
-            gl.texSubImage2D(
-              gl.TEXTURE_2D,
-              0,
-              0,
-              dirtyMinY,
-              GRID_W,
-              rowCount,
-              gl.RGBA,
-              gl.UNSIGNED_BYTE,
-              texData.subarray(startByte, endByte)
-            );
-          }
-          dirtyMinY = GRID_H;
-          dirtyMaxY = -1;
-          heightDirty = false;
-        }
-
-        gl.uniform2f(uCamOffsetLoc, cam.x, cam.y);
-        gl.uniform1f(uZoomLoc, cam.zoom);
-        gl.uniform1f(uTimeLoc, elapsed);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-        drawTrees(elapsed, dt);
-        drawPortsAndShips(elapsed, dt);
-
-        requestAnimationFrame(frame);
-      }
-
-      requestAnimationFrame(frame);
-    })();
+    requestAnimationFrame(animate);
   </script>
 </body>
 </html>
