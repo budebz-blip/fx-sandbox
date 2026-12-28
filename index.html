@@ -199,6 +199,22 @@
       animation: none !important;
     }
 
+    .play-fab {
+      position: fixed;
+      right: max(10px, env(safe-area-inset-right, 10px));
+      bottom: calc(max(8px, env(safe-area-inset-bottom, 8px)) + 52px);
+      z-index: 11;
+      padding: 6px 14px;
+      min-height: 36px;
+      font-size: 14px;
+      border-radius: 16px;
+      box-shadow: 0 4px 0 #11753b, 0 8px 18px rgba(0, 0, 0, 0.36);
+    }
+
+    .play-fab:disabled {
+      box-shadow: 0 3px 0 #36302c, 0 6px 14px rgba(0, 0, 0, 0.28);
+    }
+
     .btn.move {
       background: linear-gradient(180deg, #5ccdff 0%, #2496d6 100%);
       border-color: #c2edff;
@@ -604,26 +620,45 @@
 
     @media (max-width: 760px) {
       .toolbar {
-        gap: 4px;
-        padding: 4px 6px;
+        gap: 3px;
+        padding: 4px 5px;
       }
       .btn {
         font-size: 11.5px;
-        padding: 4px 7px;
+        padding: 4px 6px;
         min-height: 30px;
+      }
+      .btn svg {
+        width: 15px;
+        height: 15px;
+      }
+      .btn.drag svg {
+        width: 18px;
+        height: 18px;
       }
       .toolbar .btn:not(.play) > span:not(.count-badge) {
         display: none;
       }
       .btn.icon-only {
-        min-width: 28px;
-        padding: 4px 5px;
+        min-width: 26px;
+        padding: 4px 4px;
+      }
+      .size-wrap {
+        padding: 3px 5px;
+        gap: 3px;
       }
       input[type="range"] {
-        width: 42px;
+        width: 36px;
       }
       .sep {
         display: none;
+      }
+      .play-fab {
+        right: max(8px, env(safe-area-inset-right, 8px));
+        bottom: calc(max(8px, env(safe-area-inset-bottom, 8px)) + 48px);
+        padding: 5px 12px;
+        min-height: 34px;
+        font-size: 13px;
       }
       .battle-hud {
         gap: 5px;
@@ -736,12 +771,6 @@
 
     <div class="sep"></div>
 
-    <button id="btnPlay" class="btn play" type="button" disabled title="Build an island, add a dock & a ship to play!">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <polygon points="6,4 20,12 6,20" fill="#ffffff" stroke="#106633" stroke-width="1.5" stroke-linejoin="round"/>
-      </svg>
-      <span>PLAY!</span>
-    </button>
     <button id="btnReset" class="btn reset icon-only" type="button" aria-label="Start over" title="Start over with a fresh ocean">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M19 8 A7.5 7.5 0 1 0 20 14" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
@@ -749,6 +778,14 @@
       </svg>
     </button>
   </div>
+
+  <!-- Play Button floating cleanly above the bottom toolbar on the right -->
+  <button id="btnPlay" class="btn play play-fab" type="button" disabled title="Build an island, add a dock & a ship to play!">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <polygon points="6,4 20,12 6,20" fill="#ffffff" stroke="#106633" stroke-width="1.5" stroke-linejoin="round"/>
+    </svg>
+    <span>PLAY!</span>
+  </button>
 
   <!-- Live Battle Tip & Cannon Power Meter (Play Mode only) -->
   <div id="battleHelperWrap" class="battle-helper-wrap hidden-ui">
@@ -3809,6 +3846,7 @@
 
       // Hide island setup UI, show battle HUD & controls
       setupToolbar.classList.add("hidden-ui");
+      btnPlay.classList.add("hidden-ui");
       hintEl.classList.add("hidden");
       battleHud.classList.remove("hidden-ui");
       battleToolbar.classList.remove("hidden-ui");
@@ -3834,6 +3872,7 @@
       if (initialPlayerShips.length > 0) restorePlayerFleetFromSnapshot();
       gamePhase = "setup";
       setupToolbar.classList.remove("hidden-ui");
+      btnPlay.classList.remove("hidden-ui");
       battleHud.classList.add("hidden-ui");
       battleToolbar.classList.add("hidden-ui");
       battleHelperWrap.classList.add("hidden-ui");
