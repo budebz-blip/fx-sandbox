@@ -934,18 +934,22 @@
 
     // --- Scene & Sky ---
     const scene = new THREE.Scene();
-    const SKY_HORIZON = new THREE.Color("#b8dff0");
+    const SKY_HORIZON = new THREE.Color("#bfe4f5");
     scene.background = SKY_HORIZON;
-    scene.fog = new THREE.FogExp2("#b8dff0", 0.00048);
+    scene.fog = new THREE.FogExp2("#bfe4f5", 0.00044);
 
-    const skyGeo = new THREE.SphereGeometry(3400, 24, 16);
+    // --- Lights (Warm Tropical Sun + Sky/Jungle Hemisphere + Turquoise Sea Bounce Rim) ---
+    const sunDir = new THREE.Vector3(-0.62, 0.68, 0.48).normalize();
+
+    const skyGeo = new THREE.SphereGeometry(3400, 28, 18);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        uTop: { value: new THREE.Color("#2b7cb3") },
-        uHorizon: { value: new THREE.Color("#bfe2f2") },
+        uTop: { value: new THREE.Color("#1f74b8") },
+        uHorizon: { value: new THREE.Color("#c6e8f7") },
         uBottom: { value: new THREE.Color("#0c3b57") },
+        uSunDir: { value: sunDir },
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -959,26 +963,35 @@
         uniform vec3 uTop;
         uniform vec3 uHorizon;
         uniform vec3 uBottom;
+        uniform vec3 uSunDir;
         varying vec3 vWorldPos;
         void main() {
-          float h = normalize(vWorldPos).y;
+          vec3 dir = normalize(vWorldPos);
+          float h = dir.y;
           vec3 col = h >= 0.0
-            ? mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.55))
+            ? mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.52))
             : mix(uHorizon, uBottom, clamp(-h * 3.0, 0.0, 1.0));
+          // Warm tropical sun glow & subtle horizon haze
+          float sunDot = clamp(dot(dir, uSunDir), 0.0, 1.0);
+          col += vec3(1.0, 0.93, 0.74) * pow(sunDot, 12.0) * 0.28;
+          col += vec3(1.0, 0.98, 0.88) * pow(sunDot, 220.0) * 0.85;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
     scene.add(new THREE.Mesh(skyGeo, skyMat));
 
-    // --- Lights ---
-    const sunDir = new THREE.Vector3(-0.62, 0.72, 0.45).normalize();
-    const hemiLight = new THREE.HemisphereLight("#c9ebff", "#4f523a", 0.92);
+    const hemiLight = new THREE.HemisphereLight("#c9eeff", "#495c34", 0.98);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight("#fff6e0", 1.55);
+    const sunLight = new THREE.DirectionalLight("#fff2d4", 1.72);
     sunLight.position.copy(sunDir).multiplyScalar(140);
     scene.add(sunLight);
+
+    // Subtle cool-turquoise ocean bounce light from opposite sun for lush shadow depth
+    const rimLight = new THREE.DirectionalLight("#78d4e8", 0.40);
+    rimLight.position.set(sunDir.x * -100, 48, sunDir.z * -100);
+    scene.add(rimLight);
 
     // --- Camera (spherical orbit around target) ---
     const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.8, 4800);
@@ -1072,8 +1085,9 @@
       uniforms: {
         uAtlas: { value: atlasTex },
         uSunDir: { value: sunDir },
+        uTime: { value: 0 },
         uFogColor: { value: SKY_HORIZON },
-        uFogDensity: { value: 0.00048 },
+        uFogDensity: { value: 0.00044 },
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -1081,7 +1095,7 @@
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorldPos = wp.xyz;
-          vNormal = normalize(normalMatrix * normal);
+          vNormal = normalize(mat3(modelMatrix) * normal);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
@@ -1090,6 +1104,7 @@
 
         uniform sampler2D uAtlas;
         uniform vec3 uSunDir;
+        uniform float uTime;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
 
@@ -1146,65 +1161,125 @@
         }
 
         void main() {
-          vec3 n = normalize(vNormal);
-          vec3 triW = pow(abs(n), vec3(4.0));
+          vec3 baseN = normalize(vNormal);
+          vec3 triW = pow(abs(baseN), vec3(4.0));
           triW /= (triW.x + triW.y + triW.z + 1e-5);
 
           float h = vWorldPos.y;
-          float slope = 1.0 - clamp(n.y, 0.0, 1.0);
+          float slope = 1.0 - clamp(baseN.y, 0.0, 1.0);
 
-          float nLarge = fbm(vWorldPos.xz * 0.065);
-          float hMod = h + (nLarge - 0.5) * 0.85;
+          float nLarge = fbm(vWorldPos.xz * 0.055);
+          float nMed   = valueNoise(vWorldPos.xz * 0.24 + vec2(9.1, -4.3));
+          float nFine  = valueNoise(vWorldPos.xz * 0.85 + vec2(-3.7, 11.2));
+          float hMod = h + (nLarge - 0.5) * 0.92 + (nMed - 0.5) * 0.24;
+
+          // Domain-warped position for organic anti-tiled sampling on meadows & forest
+          vec3 warpPos = vWorldPos + vec3((nLarge - 0.5) * 2.4, 0.0, (nMed - 0.5) * 2.4);
 
           // 3x2 atlas: top (0,0) sand, (1,0) earth, (2,0) grass
           //            bot (0,1) forest, (1,1) deep forest, (2,1) rock
-          float wEarth      = smoothstep(1.9, 3.1, hMod);
-          float wGrass      = smoothstep(3.4, 4.9, hMod);
-          float wForest     = smoothstep(9.2, 11.6, hMod);
-          float wDeepForest = smoothstep(13.0, 16.0, hMod);
-          float cliffMask   = smoothstep(0.32, 0.56, slope) * smoothstep(7.2, 10.6, hMod) * 0.85;
+          float wEarth      = smoothstep(1.85, 3.05, hMod);
+          float wGrass      = smoothstep(3.35, 4.85, hMod);
+          float wForest     = smoothstep(8.8, 11.4, hMod);
+          float wDeepForest = smoothstep(12.8, 15.8, hMod);
+          float cliffMask   = smoothstep(0.26, 0.52, slope) * smoothstep(5.8, 9.6, hMod) * 0.90;
+          // Mossy ledges clinging to upper cliff shoulders
+          float ledgeMoss   = smoothstep(0.35, 0.62, baseN.y) * cliffMask * smoothstep(0.35, 0.72, nLarge) * 0.65;
 
           vec3 texSand = vec3(0.0);
           if (wEarth < 0.995 && h > -1.8) {
-            // Blend two mutually rotated sand samples to prevent repeating diagonal stripe tiling
             vec3 sA = sampleTriplanar(vec2(0.0, 0.0), vWorldPos, triW, TEX_SCALE * 0.92);
             vec3 rotPos = vec3(vWorldPos.x * 0.60 - vWorldPos.z * 0.80 + 13.7, vWorldPos.y, vWorldPos.x * 0.80 + vWorldPos.z * 0.60 - 9.3);
             vec3 sB = sampleTriplanar(vec2(0.0, 0.0), rotPos, triW, TEX_SCALE * 0.86);
             texSand = mix(sA, sB, smoothstep(0.28, 0.72, nLarge));
           }
 
-          // Slightly darker wet sand near waterline, fading cleanly into smooth organic ocean-floor silt deeper underwater
-          float wet = smoothstep(0.70, -0.35, h);
-          vec3 col = mix(texSand * vec3(1.04, 1.00, 0.90), texSand * vec3(0.76, 0.72, 0.62), wet * 0.60);
+          // Animated wet-sand wave-wash rim right along the tide line
+          float washWave = sin(uTime * 1.4 + nLarge * 5.0) * 0.14;
+          float wet = smoothstep(0.95 + washWave, -0.25, h);
+          vec3 drySand = texSand * vec3(1.09, 1.03, 0.89);
+          vec3 wetSand = texSand * vec3(0.70, 0.65, 0.54);
+          vec3 col = mix(drySand, wetSand, wet * 0.68);
+
           float deepBed = smoothstep(-0.15, -1.75, h);
           if (deepBed > 0.005) {
             float nBed = fbm(vWorldPos.xz * 0.04 + vec2(4.2, -7.1));
-            vec3 siltCol = mix(vec3(0.40, 0.43, 0.37), vec3(0.14, 0.27, 0.34), smoothstep(-0.7, -3.6, h));
+            vec3 siltCol = mix(vec3(0.42, 0.46, 0.40), vec3(0.12, 0.27, 0.35), smoothstep(-0.7, -3.6, h));
             siltCol *= 0.88 + 0.24 * nBed;
             col = mix(col, siltCol, deepBed);
           }
 
           if (wEarth > 0.005 && wGrass < 0.995) {
-            col = mix(col, sampleTriplanar(vec2(1.0, 0.0), vWorldPos, triW, TEX_SCALE * 1.05), wEarth);
+            vec3 earthTex = sampleTriplanar(vec2(1.0, 0.0), warpPos, triW, TEX_SCALE * 1.06);
+            // Warm mossy tropical loam tint
+            earthTex *= mix(vec3(0.96, 0.92, 0.84), vec3(0.84, 0.94, 0.76), smoothstep(0.45, 0.80, nLarge) * 0.55);
+            col = mix(col, earthTex, wEarth);
           }
           if (wGrass > 0.005 && wForest < 0.995) {
-            col = mix(col, sampleTriplanar(vec2(2.0, 0.0), vWorldPos, triW, TEX_SCALE * 1.15) * (0.94 + 0.14 * nLarge), wGrass);
+            vec3 grassTex = sampleTriplanar(vec2(2.0, 0.0), warpPos, triW, TEX_SCALE * 1.15);
+            // Rich multi-tone sunlit emerald & warm tropical meadow variation
+            vec3 meadowTint = mix(vec3(0.84, 0.99, 0.72), vec3(1.12, 1.16, 0.78), smoothstep(0.30, 0.75, nLarge));
+            col = mix(col, grassTex * meadowTint, wGrass);
           }
           if (wForest > 0.005 && wDeepForest < 0.995) {
-            col = mix(col, sampleTriplanar(vec2(0.0, 1.0), vWorldPos, triW, TEX_SCALE * 1.10), wForest);
+            vec3 forTex = sampleTriplanar(vec2(0.0, 1.0), warpPos, triW, TEX_SCALE * 1.12);
+            col = mix(col, forTex * mix(vec3(0.86, 0.98, 0.80), vec3(1.04, 1.08, 0.84), nMed), wForest);
           }
           if (wDeepForest > 0.005) {
-            col = mix(col, sampleTriplanar(vec2(1.0, 1.0), vWorldPos, triW, TEX_SCALE * 1.12) * 0.92, wDeepForest);
+            vec3 deepTex = sampleTriplanar(vec2(1.0, 1.0), warpPos, triW, TEX_SCALE * 1.14);
+            col = mix(col, deepTex * vec3(0.86, 0.98, 0.84), wDeepForest);
           }
           if (cliffMask > 0.005) {
-            col = mix(col, sampleTriplanar(vec2(2.0, 1.0), vWorldPos, triW, TEX_SCALE * 1.18), cliffMask);
+            vec3 rockTex = sampleTriplanar(vec2(2.0, 1.0), vWorldPos, triW, TEX_SCALE * 1.22);
+            // Layered horizontal cliff strata shading for natural geological realism
+            float strata = 0.84 + 0.16 * sin(h * 2.4 + nLarge * 5.2) + 0.08 * sin(h * 6.5 + nMed * 3.0);
+            vec3 cliffCol = rockTex * strata * vec3(0.96, 0.94, 0.89);
+            cliffCol = mix(cliffCol, vec3(0.24, 0.44, 0.22), ledgeMoss);
+            col = mix(col, cliffCol, cliffMask);
           }
 
-          // Directional sunlight + soft sky hemisphere fill
+          // Procedural micro-bump normal perturbation (fades smoothly with camera distance)
+          vec3 toCam = cameraPosition - vWorldPos;
+          float dist = length(toCam);
+          vec3 viewDir = toCam / max(dist, 0.0001);
+          float bumpFade = exp(-dist * 0.0042) * smoothstep(-0.3, 0.2, h);
+          vec3 n = baseN;
+          if (bumpFade > 0.02) {
+            float e = 0.38;
+            float bC = nFine * 0.55 + nMed * 0.45;
+            float bX = valueNoise((vWorldPos.xz + vec2(e, 0.0)) * 0.85 + vec2(-3.7, 11.2)) * 0.55
+                     + valueNoise((vWorldPos.xz + vec2(e, 0.0)) * 0.24 + vec2(9.1, -4.3)) * 0.45;
+            float bZ = valueNoise((vWorldPos.xz + vec2(0.0, e)) * 0.85 + vec2(-3.7, 11.2)) * 0.55
+                     + valueNoise((vWorldPos.xz + vec2(0.0, e)) * 0.24 + vec2(9.1, -4.3)) * 0.45;
+            float bumpAmp = mix(0.22, 0.58, cliffMask) * bumpFade;
+            // Add subtle cliff-strata normal ridge on steep slopes
+            float strataGrad = cos(h * 2.4 + nLarge * 5.2) * 0.32 * cliffMask * bumpFade;
+            n = normalize(baseN + vec3((bC - bX) * bumpAmp, strataGrad, (bC - bZ) * bumpAmp));
+          }
+
+          // Gently drifting dappled tropical palm-canopy shadows across grass & jungle interior
+          float canopyZone = smoothstep(4.2, 7.0, h) * (1.0 - cliffMask * 0.75);
+          float dapple = valueNoise(vWorldPos.xz * 0.19 + vec2(uTime * 0.08, uTime * 0.05));
+          float dapple2 = valueNoise(ROT * vWorldPos.xz * 0.36 - vec2(uTime * 0.06, -uTime * 0.04));
+          float canopyShade = 1.0 - canopyZone * smoothstep(0.32, 0.76, dapple * 0.62 + dapple2 * 0.38) * 0.24;
+
+          // Rich tropical lighting: golden sun + turquoise sky bounce + warm sand bounce + crevice AO
           float ndl = clamp(dot(n, uSunDir), 0.0, 1.0);
+          float rimNdl = clamp(dot(n, normalize(vec3(-uSunDir.x, 0.35, -uSunDir.z))), 0.0, 1.0);
           float hemi = 0.5 + 0.5 * n.y;
-          vec3 light = mix(vec3(0.30, 0.34, 0.36), vec3(0.62, 0.68, 0.72), hemi) + vec3(0.95, 0.90, 0.78) * ndl * 0.72;
-          col *= light;
+          float creviceAO = mix(1.0, 0.82 + 0.18 * nFine, cliffMask * 0.8 + wForest * 0.4);
+
+          vec3 skyFill = mix(vec3(0.24, 0.34, 0.32), vec3(0.54, 0.72, 0.78), hemi);
+          vec3 sunContrib = vec3(1.06, 0.96, 0.80) * ndl * 0.86;
+          vec3 seaRim = vec3(0.35, 0.74, 0.82) * rimNdl * 0.18;
+          col *= (skyFill + sunContrib + seaRim) * canopyShade * creviceAO;
+
+          // Glistening sunlit wet-sand specular sheen near waterline
+          if (wet > 0.05 && h > -0.35) {
+            vec3 halfV = normalize(uSunDir + viewDir);
+            float wetSpec = pow(clamp(dot(n, halfV), 0.0, 1.0), 42.0);
+            col += vec3(1.0, 0.95, 0.82) * wetSpec * wet * (1.0 - wEarth) * 0.34 * bumpFade;
+          }
 
           // Fade deep outer seabed edges seamlessly into deep ocean tint (eliminates visible rectangle)
           float edgeDist = 792.0 - max(abs(vWorldPos.x), abs(vWorldPos.z));
@@ -1214,7 +1289,6 @@
           }
 
           // Subtle atmospheric distance fog
-          float dist = length(cameraPosition - vWorldPos);
           float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
           col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.85));
 
@@ -1681,38 +1755,48 @@
     foamMesh.renderOrder = 2;
     scene.add(foamMesh);
 
-    // --- GPU-Instanced 3D Palm Trees (3 draw calls total for thousands of trees!) ---
+    // --- GPU-Instanced 3D Palm Trees & Soft Ground Contact Shadows ---
     const MAX_PALMS = 10000;
     const MAX_FRONDS = 80000;
     const MAX_COCONUTS = 22000;
+    const MAX_SHADOWS = 26000;
     const windTimeUniform = { value: 0 };
+    const sunDirUniform = { value: sunDir };
 
-    // Single smoothly curved tapered palm trunk geometry (base at y=0, tip at y=4.4, slight +X bend)
-    const palmTrunkGeo = new THREE.CylinderGeometry(0.11, 0.34, 4.4, 7, 5);
+    // Curved tapered palm trunk geometry with subtle horizontal ring-bark ridges (base y=0, tip y=4.4, +X bend)
+    const palmTrunkGeo = new THREE.CylinderGeometry(0.11, 0.36, 4.4, 7, 10);
     palmTrunkGeo.translate(0, 2.2, 0);
     {
       const pos = palmTrunkGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
         const y = pos.getY(i);
+        const z = pos.getZ(i);
         const t = Math.max(0, Math.min(1, y / 4.4));
-        pos.setX(i, pos.getX(i) + t * t * 0.62);
+        const ring = 1.0 + 0.065 * Math.sin(t * 34.0);
+        const rootFlare = 1.0 + Math.pow(Math.max(0, 1.0 - t * 4.5), 2.0) * 0.28;
+        pos.setX(i, x * ring * rootFlare + t * t * 0.62);
+        pos.setZ(i, z * ring * rootFlare);
       }
       palmTrunkGeo.computeVertexNormals();
     }
 
-    // Lightweight arched drooping palm frond geometry (base at z=0, tip at z=3.15)
-    const palmFrondGeo = new THREE.PlaneGeometry(0.80, 3.15, 1, 3);
+    // V-ribbed arched drooping palm frond geometry (base at z=0, tip at z=3.28)
+    const palmFrondGeo = new THREE.PlaneGeometry(0.94, 3.28, 2, 4);
     palmFrondGeo.rotateX(-Math.PI / 2);
-    palmFrondGeo.translate(0, 0, 1.575);
+    palmFrondGeo.translate(0, 0, 1.64);
     {
       const pos = palmFrondGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const px = pos.getX(i);
         const pz = pos.getZ(i);
-        const t = Math.max(0, Math.min(1, pz / 3.15));
-        const widthFactor = Math.sin(t * Math.PI * 0.90) * (1.0 - t * 0.25);
-        const archY = Math.sin(t * Math.PI * 0.78) * 0.56 - t * t * 1.22;
-        pos.setX(i, px * Math.max(0.08, widthFactor));
+        const t = Math.max(0, Math.min(1, pz / 3.28));
+        const widthFactor = Math.sin(t * Math.PI * 0.90) * (1.0 - t * 0.24);
+        const scaledX = px * Math.max(0.06, widthFactor);
+        // Fold leaf edges slightly downward from the central spine so directional sunlight catches each side
+        const ribFold = -Math.abs(scaledX) * (0.28 + t * 0.16);
+        const archY = Math.sin(t * Math.PI * 0.78) * 0.62 - t * t * 1.28 + ribFold;
+        pos.setX(i, scaledX);
         pos.setY(i, archY);
       }
       palmFrondGeo.computeVertexNormals();
@@ -1720,27 +1804,61 @@
 
     const coconutGeo = new THREE.SphereGeometry(0.20, 5, 4);
 
+    // Soft radial ground contact shadow disc (1 draw call for all palm canopies + large boulders!)
+    const contactShadowTex = (() => {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext("2d");
+      const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+      g.addColorStop(0.0, "rgba(14, 32, 18, 0.48)");
+      g.addColorStop(0.45, "rgba(16, 36, 20, 0.30)");
+      g.addColorStop(0.78, "rgba(18, 38, 22, 0.10)");
+      g.addColorStop(1.0, "rgba(18, 38, 22, 0.0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    })();
+    const shadowDiscGeo = new THREE.PlaneGeometry(1.0, 1.0);
+    shadowDiscGeo.rotateX(-Math.PI / 2);
+    const shadowDiscMat = new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const shadowIM = new THREE.InstancedMesh(shadowDiscGeo, shadowDiscMat, MAX_SHADOWS);
+    shadowIM.count = 0;
+    shadowIM.frustumCulled = false;
+    shadowIM.renderOrder = 1;
+    scene.add(shadowIM);
+
     // Per-instance color palettes (white base material multiplied by InstancedMesh.setColorAt)
     const palmTrunkColors = [
-      new THREE.Color("#805936"),
-      new THREE.Color("#966d46"),
-      new THREE.Color("#68472c"),
-      new THREE.Color("#8e7356"),
+      new THREE.Color("#855d3a"),
+      new THREE.Color("#9c734c"),
+      new THREE.Color("#6b4a2e"),
+      new THREE.Color("#8f7458"),
     ];
     const palmFrondColors = [
-      new THREE.Color("#3d943c"),
-      new THREE.Color("#52ad42"),
-      new THREE.Color("#2d7835"),
-      new THREE.Color("#68b544"),
-      new THREE.Color("#246636"),
-      new THREE.Color("#4d9139"),
+      new THREE.Color("#3b9639"),
+      new THREE.Color("#56b543"),
+      new THREE.Color("#297834"),
+      new THREE.Color("#6fc045"),
+      new THREE.Color("#216634"),
+      new THREE.Color("#4c9838"),
     ];
 
     function attachWindSway(mat, isFrond) {
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uWindTime = windTimeUniform;
-        shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
+        shader.uniforms.uSunDir = sunDirUniform;
         if (isFrond) {
+          shader.vertexShader = `uniform float uWindTime;\nvarying float vFoliageGrad;\nvarying vec3 vFoliageWorldPos;\n` + shader.vertexShader;
           shader.vertexShader = shader.vertexShader.replace(
             "#include <begin_vertex>",
             `#include <begin_vertex>
@@ -1748,13 +1866,36 @@
              #ifdef USE_INSTANCING
                wRoot = instanceMatrix[3].xyz;
              #endif
-             float fTip = clamp(position.z / 3.15, 0.0, 1.0);
-             float fPhase = wRoot.x * 0.14 + wRoot.z * 0.12;
-             float fGust = sin(uWindTime * 1.65 + fPhase) * 0.24 + cos(uWindTime * 2.4 + fPhase * 1.7) * 0.08;
-             transformed.y += fGust * fTip;
-             transformed.x += cos(uWindTime * 1.3 + fPhase) * 0.14 * fTip;`
+             float fTip = clamp(position.z / 3.28, 0.0, 1.0);
+             float fPhase = wRoot.x * 0.075 + wRoot.z * 0.062;
+             float fWave = sin(uWindTime * 1.45 + fPhase) * 0.24 + cos(uWindTime * 2.35 + fPhase * 1.7 + wRoot.x * 0.14) * 0.09;
+             transformed.y += fWave * fTip;
+             transformed.x += cos(uWindTime * 1.25 + fPhase) * 0.16 * fTip;
+             vFoliageGrad = fTip;
+             vec4 fWp = vec4(transformed, 1.0);
+             #ifdef USE_INSTANCING
+               fWp = instanceMatrix * fWp;
+             #endif
+             vFoliageWorldPos = (modelMatrix * fWp).xyz;`
+          );
+          shader.fragmentShader = `uniform vec3 uSunDir;\nvarying float vFoliageGrad;\nvarying vec3 vFoliageWorldPos;\n` + shader.fragmentShader;
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+             float crownTint = sin(vFoliageWorldPos.x * 0.07 + cos(vFoliageWorldPos.z * 0.065) * 1.6) * 0.5 + 0.5;
+             diffuseColor.rgb *= mix(0.62, 1.24, vFoliageGrad);
+             diffuseColor.rgb *= mix(vec3(0.86, 0.96, 0.88), vec3(1.14, 1.06, 0.84), crownTint * vFoliageGrad);`
+          );
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <emissivemap_fragment>",
+            `#include <emissivemap_fragment>
+             vec3 fViewDir = normalize(cameraPosition - vFoliageWorldPos);
+             float backLit = pow(clamp(dot(fViewDir, -uSunDir), 0.0, 1.0), 2.8);
+             float sss = vFoliageGrad * (0.055 + backLit * 0.28);
+             totalEmissiveRadiance += diffuseColor.rgb * vec3(1.18, 1.38, 0.42) * sss;`
           );
         } else {
+          shader.vertexShader = `uniform float uWindTime;\nvarying float vTrunkH;\n` + shader.vertexShader;
           shader.vertexShader = shader.vertexShader.replace(
             "#include <begin_vertex>",
             `#include <begin_vertex>
@@ -1763,16 +1904,25 @@
                wRoot = instanceMatrix[3].xyz;
              #endif
              float hNorm = clamp(position.y / 4.4, 0.0, 1.0);
-             float tPhase = wRoot.x * 0.14 + wRoot.z * 0.12;
-             transformed.x += sin(uWindTime * 1.35 + tPhase) * 0.24 * hNorm * hNorm;
-             transformed.z += cos(uWindTime * 1.10 + tPhase * 1.3) * 0.16 * hNorm * hNorm;`
+             float tPhase = wRoot.x * 0.075 + wRoot.z * 0.062;
+             transformed.x += sin(uWindTime * 1.30 + tPhase) * 0.24 * hNorm * hNorm;
+             transformed.z += cos(uWindTime * 1.08 + tPhase * 1.3) * 0.16 * hNorm * hNorm;
+             vTrunkH = hNorm;`
+          );
+          shader.fragmentShader = `varying float vTrunkH;\n` + shader.fragmentShader;
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+             float barkRing = 0.88 + 0.18 * sin(vTrunkH * 48.0);
+             float rootAO = mix(0.58, 1.06, smoothstep(0.0, 0.36, vTrunkH));
+             diffuseColor.rgb *= barkRing * rootAO;`
           );
         }
       };
     }
 
     const palmTrunkMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.92, flatShading: true });
-    const palmFrondMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.76, side: THREE.DoubleSide, flatShading: true });
+    const palmFrondMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.72, side: THREE.DoubleSide, flatShading: true });
     const coconutMat = new THREE.MeshStandardMaterial({ color: "#54351c", roughness: 0.85 });
     attachWindSway(palmTrunkMat, false);
     attachWindSway(palmFrondMat, true);
@@ -1815,10 +1965,12 @@
       return merged;
     }
 
-    function attachFoliageWind(mat, maxHeight, amp) {
+    // Upgraded foliage shader: coherent trade-wind gusts + root-to-tip AO gradient + sunlit subsurface translucency
+    function attachFoliageWind(mat, maxHeight, amp, sssStrength = 0.24) {
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uWindTime = windTimeUniform;
-        shader.vertexShader = `uniform float uWindTime;\n` + shader.vertexShader;
+        shader.uniforms.uSunDir = sunDirUniform;
+        shader.vertexShader = `uniform float uWindTime;\nvarying float vFoliageGrad;\nvarying vec3 vFoliageWorldPos;\n` + shader.vertexShader;
         shader.vertexShader = shader.vertexShader.replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
@@ -1827,62 +1979,169 @@
              wRoot = instanceMatrix[3].xyz;
            #endif
            float hW = clamp(position.y / ${maxHeight.toFixed(2)}, 0.0, 1.0);
-           float ph = wRoot.x * 0.18 + wRoot.z * 0.15;
-           float gust = sin(uWindTime * 2.1 + ph) * ${amp.toFixed(3)} + cos(uWindTime * 3.1 + ph * 1.4) * ${(amp * 0.35).toFixed(3)};
+           float ph = wRoot.x * 0.065 + wRoot.z * 0.055;
+           float gust = sin(uWindTime * 1.95 + ph) * ${amp.toFixed(3)} + cos(uWindTime * 3.1 + ph * 1.6 + wRoot.x * 0.16) * ${(amp * 0.38).toFixed(3)};
            transformed.x += gust * hW * hW;
-           transformed.z += cos(uWindTime * 1.7 + ph * 1.2) * ${(amp * 0.65).toFixed(3)} * hW * hW;`
+           transformed.z += cos(uWindTime * 1.6 + ph * 1.2) * ${(amp * 0.65).toFixed(3)} * hW * hW;
+           vFoliageGrad = hW;
+           vec4 fWp = vec4(transformed, 1.0);
+           #ifdef USE_INSTANCING
+             fWp = instanceMatrix * fWp;
+           #endif
+           vFoliageWorldPos = (modelMatrix * fWp).xyz;`
+        );
+        shader.fragmentShader = `uniform vec3 uSunDir;\nvarying float vFoliageGrad;\nvarying vec3 vFoliageWorldPos;\n` + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+           float fPatch = sin(vFoliageWorldPos.x * 0.08 + cos(vFoliageWorldPos.z * 0.075) * 1.5) * 0.5 + 0.5;
+           diffuseColor.rgb *= mix(0.52, 1.26, vFoliageGrad);
+           diffuseColor.rgb *= mix(vec3(0.85, 0.96, 0.88), vec3(1.14, 1.06, 0.84), fPatch * vFoliageGrad);`
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <emissivemap_fragment>",
+          `#include <emissivemap_fragment>
+           vec3 fViewDir = normalize(cameraPosition - vFoliageWorldPos);
+           float backLit = pow(clamp(dot(fViewDir, -uSunDir), 0.0, 1.0), 3.0);
+           float sss = vFoliageGrad * (0.045 + backLit * ${sssStrength.toFixed(2)});
+           totalEmissiveRadiance += diffuseColor.rgb * vec3(1.15, 1.35, 0.44) * sss;`
         );
       };
     }
 
-    // --- 1. GPU-Instanced Craggy Boulders & Outcrops (bigger & denser, strictly off sand) ---
-    const MAX_BOULDERS = 16000;
-    const boulderGeo = new THREE.DodecahedronGeometry(1.65, 1);
+    // Procedural Mossy-Cap & Stratified Stone Shader: blends velvety moss on upward rock faces + dark geological grain
+    function attachMossyRockShader(mat) {
+      mat.onBeforeCompile = (shader) => {
+        shader.vertexShader = `varying vec3 vRockWorldPos;\nvarying vec3 vRockWorldNormal;\n` + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+           vec4 rWp = vec4(transformed, 1.0);
+           vec3 rWn = normal;
+           #ifdef USE_INSTANCING
+             rWp = instanceMatrix * rWp;
+             rWn = mat3(instanceMatrix) * rWn;
+           #endif
+           vRockWorldPos = (modelMatrix * rWp).xyz;
+           vRockWorldNormal = normalize(mat3(modelMatrix) * rWn);`
+        );
+        shader.fragmentShader = `
+          varying vec3 vRockWorldPos;
+          varying vec3 vRockWorldNormal;
+          float rockHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+          }
+          float rockNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(rockHash(i), rockHash(i + vec2(1.0, 0.0)), f.x),
+              mix(rockHash(i + vec2(0.0, 1.0)), rockHash(i + vec2(1.0, 1.0)), f.x),
+              f.y
+            );
+          }
+        ` + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+           vec3 rN = normalize(vRockWorldNormal);
+           float rN1 = rockNoise(vRockWorldPos.xz * 0.55 + vec2(vRockWorldPos.y * 0.35));
+           float rN2 = rockNoise(vRockWorldPos.xz * 1.95 - vec2(vRockWorldPos.y * 0.85));
+           float strata = sin(vRockWorldPos.y * 3.8 + rN1 * 3.2) * 0.5 + 0.5;
+           diffuseColor.rgb *= (0.82 + 0.26 * strata) * (0.86 + 0.24 * rN2);
+           // Velvety tropical moss blanket on upward-facing inland stone surfaces (linear color space)
+           float mossNoise = rN1 * 0.62 + rN2 * 0.38;
+           float mossMask = smoothstep(0.42, 0.76, rN.y + (mossNoise - 0.5) * 0.36);
+           mossMask *= smoothstep(3.15, 5.2, vRockWorldPos.y);
+           vec3 mossCol = mix(vec3(0.055, 0.145, 0.032), vec3(0.145, 0.275, 0.052), rN2);
+           diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mossMask * 0.80);`
+        );
+      };
+    }
+
+    // --- 1. GPU-Instanced Craggy Mossy Boulders & Outcrops (strictly off sand) ---
+    const MAX_BOULDERS = 24000;
+    const boulderGeo = new THREE.DodecahedronGeometry(1.68, 1);
     {
       const pos = boulderGeo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
-        // Sculpt organic facets & slightly flattened underside so boulders embed solidly
-        const n = 0.82 + 0.34 * Math.sin(vx * 2.1 + vy * 1.7) * Math.cos(vz * 2.3 - vx * 1.1);
-        const yFlat = vy < -0.45 ? vy * 0.58 : vy * 0.86;
-        pos.setXYZ(i, vx * n, yFlat * n + 0.45, vz * n);
+        // Sculpt organic layered volcanic facets & flattened underside so boulders embed solidly
+        const n = 0.80 + 0.34 * Math.sin(vx * 2.1 + vy * 1.7) * Math.cos(vz * 2.3 - vx * 1.1) + 0.10 * Math.cos(vy * 4.2 + vz * 2.6);
+        const yFlat = vy < -0.42 ? vy * 0.56 : vy * 0.88;
+        pos.setXYZ(i, vx * n, yFlat * n + 0.44, vz * n);
       }
       boulderGeo.computeVertexNormals();
     }
     const boulderColors = [
-      new THREE.Color("#7c776e"),
-      new THREE.Color("#635e57"),
-      new THREE.Color("#91897c"),
-      new THREE.Color("#6b6d62"), // subtle mossy grey-green stone
-      new THREE.Color("#56534e"),
+      new THREE.Color("#7f7a70"),
+      new THREE.Color("#666058"),
+      new THREE.Color("#948b7e"),
+      new THREE.Color("#6c7063"),
+      new THREE.Color("#57544f"),
     ];
-    const boulderMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.94, flatShading: true });
+    const boulderMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.92, flatShading: true });
+    attachMossyRockShader(boulderMat);
     const boulderIM = new THREE.InstancedMesh(boulderGeo, boulderMat, MAX_BOULDERS);
     boulderIM.count = 0;
     boulderIM.frustumCulled = false;
     scene.add(boulderIM);
 
-    // --- 2. GPU-Instanced Swaying High Grass Tufts ---
-    const MAX_GRASS = 26000;
+    // --- 1B. GPU-Instanced Scattered Stone & Pebble Clusters (inland trails, cliffs & rocky coves) ---
+    const MAX_PEBBLES = 24000;
+    const pebbleGeo = (() => {
+      const parts = [];
+      const specs = [
+        [0.0, 0.0, 0.0, 0.62, 0.40, 0.52, 0.3],
+        [0.68, -0.04, 0.42, 0.42, 0.28, 0.38, 1.4],
+        [-0.55, -0.05, 0.48, 0.35, 0.25, 0.32, 2.5],
+      ];
+      for (const [ox, oy, oz, sx, sy, sz, rot] of specs) {
+        const g = new THREE.DodecahedronGeometry(1.0, 0);
+        g.scale(sx, sy, sz);
+        g.rotateY(rot);
+        g.translate(ox, oy + sy * 0.42, oz);
+        parts.push(g);
+      }
+      const merged = mergeSimpleGeos(parts);
+      parts.forEach((p) => p.dispose());
+      return merged;
+    })();
+    const pebbleColors = [
+      new THREE.Color("#888176"),
+      new THREE.Color("#6e6960"),
+      new THREE.Color("#a09686"),
+      new THREE.Color("#5f5d57"),
+    ];
+    const pebbleMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.93, flatShading: true });
+    attachMossyRockShader(pebbleMat);
+    const pebbleIM = new THREE.InstancedMesh(pebbleGeo, pebbleMat, MAX_PEBBLES);
+    pebbleIM.count = 0;
+    pebbleIM.frustumCulled = false;
+    scene.add(pebbleIM);
+
+    // --- 2. GPU-Instanced Lush Swaying High Grass Meadows (9 curved blades per clump) ---
+    const MAX_GRASS = 48000;
     const grassGeo = (() => {
       const parts = [];
-      const blades = 7;
+      const blades = 9;
       for (let i = 0; i < blades; i++) {
-        const a = (i / blades) * Math.PI * 2 + (i % 2) * 0.35;
-        const h = 1.85 + (i % 3) * 0.50;
-        const w = 0.28 + (i % 2) * 0.07;
+        const a = (i / blades) * Math.PI * 2 + (i % 2) * 0.32;
+        const h = 1.75 + (i % 3) * 0.52;
+        const w = 0.30 + (i % 2) * 0.08;
         const blade = new THREE.PlaneGeometry(w, h, 1, 3);
         blade.translate(0, h * 0.5, 0);
         const bp = blade.attributes.position;
         for (let k = 0; k < bp.count; k++) {
           const py = bp.getY(k);
           const t = Math.max(0, Math.min(1, py / h));
-          // Taper to a pointed tip & arch gracefully outward
-          bp.setX(k, bp.getX(k) * (1.0 - t * 0.90));
-          bp.setZ(k, t * t * 0.72);
+          bp.setX(k, bp.getX(k) * (1.0 - t * 0.92));
+          bp.setZ(k, t * t * 0.80);
         }
         blade.rotateY(a);
-        blade.translate(Math.cos(a) * 0.18, 0, Math.sin(a) * 0.18);
+        const rad = i < 3 ? 0.08 : 0.24;
+        blade.translate(Math.cos(a) * rad, 0, Math.sin(a) * rad);
         parts.push(blade);
       }
       const merged = mergeSimpleGeos(parts);
@@ -1890,28 +2149,28 @@
       return merged;
     })();
     const grassColors = [
-      new THREE.Color("#4b9936"),
-      new THREE.Color("#61b03e"),
-      new THREE.Color("#3a7f31"),
-      new THREE.Color("#79b842"),
-      new THREE.Color("#316e2c"),
+      new THREE.Color("#4a9b34"),
+      new THREE.Color("#63b43e"),
+      new THREE.Color("#367d2f"),
+      new THREE.Color("#7dc042"),
+      new THREE.Color("#2e6d2a"),
     ];
-    const grassMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.80, side: THREE.DoubleSide, flatShading: true });
-    attachFoliageWind(grassMat, 2.5, 0.30);
+    const grassMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.76, side: THREE.DoubleSide, flatShading: true });
+    attachFoliageWind(grassMat, 2.5, 0.32, 0.28);
     const grassIM = new THREE.InstancedMesh(grassGeo, grassMat, MAX_GRASS);
     grassIM.count = 0;
     grassIM.frustumCulled = false;
     scene.add(grassIM);
 
-    // --- 3. GPU-Instanced Low Tropical Ferns & Island Bushes ---
-    const MAX_BUSHES = 14000;
+    // --- 3. GPU-Instanced Double-Tier Tropical Ferns & Jungle Undergrowth ---
+    const MAX_BUSHES = 24000;
     const bushGeo = (() => {
       const parts = [];
-      const leaves = 6;
-      for (let i = 0; i < leaves; i++) {
-        const a = (i / leaves) * Math.PI * 2;
-        const len = 1.85 + (i % 2) * 0.40;
-        const leaf = new THREE.PlaneGeometry(0.76, len, 1, 3);
+      // Outer ring: 6 wide graceful arching fern fronds
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const len = 2.05 + (i % 2) * 0.42;
+        const leaf = new THREE.PlaneGeometry(0.84, len, 1, 3);
         leaf.rotateX(-Math.PI / 2);
         leaf.translate(0, 0, len * 0.5);
         const lp = leaf.attributes.position;
@@ -1919,7 +2178,24 @@
           const pz = lp.getZ(k);
           const t = Math.max(0, Math.min(1, pz / len));
           lp.setX(k, lp.getX(k) * Math.max(0.08, Math.sin(t * Math.PI * 0.92)));
-          lp.setY(k, 0.20 + Math.sin(t * Math.PI * 0.82) * 0.65 - t * t * 0.35);
+          lp.setY(k, 0.18 + Math.sin(t * Math.PI * 0.80) * 0.68 - t * t * 0.36);
+        }
+        leaf.rotateY(a);
+        parts.push(leaf);
+      }
+      // Inner crown: 3 taller upright shoots for lush 3D volume
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + 0.55;
+        const len = 1.48;
+        const leaf = new THREE.PlaneGeometry(0.66, len, 1, 3);
+        leaf.rotateX(-Math.PI / 2);
+        leaf.translate(0, 0, len * 0.5);
+        const lp = leaf.attributes.position;
+        for (let k = 0; k < lp.count; k++) {
+          const pz = lp.getZ(k);
+          const t = Math.max(0, Math.min(1, pz / len));
+          lp.setX(k, lp.getX(k) * Math.max(0.10, Math.sin(t * Math.PI * 0.92)));
+          lp.setY(k, 0.25 + Math.sin(t * Math.PI * 0.72) * 1.12 - t * t * 0.22);
         }
         leaf.rotateY(a);
         parts.push(leaf);
@@ -1929,27 +2205,74 @@
       return merged;
     })();
     const bushColors = [
-      new THREE.Color("#256b30"),
-      new THREE.Color("#348536"),
-      new THREE.Color("#1c572b"),
-      new THREE.Color("#42963b"),
+      new THREE.Color("#236e2f"),
+      new THREE.Color("#338a35"),
+      new THREE.Color("#1b592a"),
+      new THREE.Color("#459c3c"),
     ];
-    const bushMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.78, side: THREE.DoubleSide, flatShading: true });
-    attachFoliageWind(bushMat, 1.1, 0.15);
+    const bushMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.74, side: THREE.DoubleSide, flatShading: true });
+    attachFoliageWind(bushMat, 1.35, 0.16, 0.26);
     const bushIM = new THREE.InstancedMesh(bushGeo, bushMat, MAX_BUSHES);
     bushIM.count = 0;
     bushIM.frustumCulled = false;
     scene.add(bushIM);
 
-    // --- 4. GPU-Instanced Tropical Hibiscus / Wild Island Flowers ---
-    const MAX_FLOWERS = 6000;
+    // --- 3B. GPU-Instanced Broadleaf Elephant-Ear / Banana-Leaf Tropical Shrubs ---
+    const MAX_BROADLEAF = 16000;
+    const broadleafGeo = (() => {
+      const parts = [];
+      const count = 5;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + (i % 2) * 0.22;
+        const len = 2.35 + (i % 2) * 0.48;
+        const w = 1.28 + (i % 2) * 0.22;
+        const blade = new THREE.PlaneGeometry(w, len, 2, 3);
+        blade.rotateX(-Math.PI / 2);
+        blade.translate(0, 0, len * 0.5);
+        const bp = blade.attributes.position;
+        for (let k = 0; k < bp.count; k++) {
+          const px = bp.getX(k);
+          const pz = bp.getZ(k);
+          const t = Math.max(0, Math.min(1, pz / len));
+          // Broad glossy heart/paddle silhouette tapering cleanly to stem and tip
+          const silhouette = Math.pow(Math.sin(t * Math.PI), 0.65) * (0.25 + 0.85 * Math.sin(t * Math.PI * 0.85));
+          const sx = px * Math.max(0.06, silhouette);
+          const fold = -Math.abs(sx) * 0.22;
+          const lift = 0.25 + t * 1.42 - t * t * 0.52 + fold;
+          bp.setX(k, sx);
+          bp.setY(k, lift);
+        }
+        blade.rotateY(a);
+        parts.push(blade);
+      }
+      const merged = mergeSimpleGeos(parts);
+      parts.forEach((p) => p.dispose());
+      return merged;
+    })();
+    const broadleafColors = [
+      new THREE.Color("#2b8234"),
+      new THREE.Color("#3c993a"),
+      new THREE.Color("#1f6b2e"),
+      new THREE.Color("#52ab40"),
+      new THREE.Color("#267536"),
+    ];
+    const broadleafMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.56, side: THREE.DoubleSide, flatShading: true });
+    attachFoliageWind(broadleafMat, 1.8, 0.20, 0.32);
+    const broadleafIM = new THREE.InstancedMesh(broadleafGeo, broadleafMat, MAX_BROADLEAF);
+    broadleafIM.count = 0;
+    broadleafIM.frustumCulled = false;
+    scene.add(broadleafIM);
+
+    // --- 4. GPU-Instanced Tropical Hibiscus / Bougainvillea Wild Island Flowers ---
+    const MAX_FLOWERS = 10000;
     const flowerGeo = (() => {
       const parts = [];
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + 0.3;
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.25;
         const head = new THREE.DodecahedronGeometry(0.32, 0);
-        head.scale(1.18, 0.58, 1.18);
-        head.translate(Math.cos(a) * 0.36, 0.85 + (i % 2) * 0.22, Math.sin(a) * 0.36);
+        head.scale(1.22, 0.56, 1.22);
+        const rad = i === 0 ? 0.08 : 0.42;
+        head.translate(Math.cos(a) * rad, 0.88 + (i % 3) * 0.20, Math.sin(a) * rad);
         parts.push(head);
       }
       const merged = mergeSimpleGeos(parts);
@@ -1957,13 +2280,14 @@
       return merged;
     })();
     const flowerColors = [
-      new THREE.Color("#ff6b5c"), // hibiscus coral
-      new THREE.Color("#ffd449"), // tropical gold
-      new THREE.Color("#f05ea8"), // bougainvillea pink
-      new THREE.Color("#fff3d6"), // plumeria cream
+      new THREE.Color("#ff6557"), // hibiscus coral
+      new THREE.Color("#ffcf44"), // tropical gold
+      new THREE.Color("#f05aa8"), // bougainvillea magenta
+      new THREE.Color("#fff4d8"), // plumeria cream
+      new THREE.Color("#ff8e3c"), // bird-of-paradise orange
     ];
-    const flowerMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.65, flatShading: true });
-    attachFoliageWind(flowerMat, 1.0, 0.16);
+    const flowerMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.62, flatShading: true });
+    attachFoliageWind(flowerMat, 1.15, 0.16, 0.22);
     const flowerIM = new THREE.InstancedMesh(flowerGeo, flowerMat, MAX_FLOWERS);
     flowerIM.count = 0;
     flowerIM.frustumCulled = false;
@@ -1992,57 +2316,7 @@
     driftwoodIM.frustumCulled = false;
     scene.add(driftwoodIM);
 
-    function createPortMesh() {
-      const g = new THREE.Group();
-      const woodMat = new THREE.MeshStandardMaterial({ color: "#8a5a32", roughness: 0.9 });
-      const darkWoodMat = new THREE.MeshStandardMaterial({ color: "#4d2f18", roughness: 0.92 });
-      const wallMat = new THREE.MeshStandardMaterial({ color: "#efe0c4", roughness: 0.85 });
-      const roofMat = new THREE.MeshStandardMaterial({ color: "#b84a39", roughness: 0.78, flatShading: true });
-      const crateMat = new THREE.MeshStandardMaterial({ color: "#c9964c", roughness: 0.88 });
-
-      // Main pier extending toward +Z (local water direction)
-      const pier = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 7.6), woodMat);
-      pier.position.set(0, 0.85, 2.2);
-      g.add(pier);
-
-      // T-head cross dock at water tip
-      const thead = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.45, 2.2), woodMat);
-      thead.position.set(0, 0.85, 5.4);
-      g.add(thead);
-
-      // Timber pilings plunging down into seabed
-      const postGeo = new THREE.CylinderGeometry(0.22, 0.24, 3.8, 6);
-      const postPos = [
-        [-1.4, -0.5], [1.4, -0.5], [-1.4, 2.2], [1.4, 2.2],
-        [-3.0, 5.4], [-1.4, 5.4], [1.4, 5.4], [3.0, 5.4],
-      ];
-      for (const [px, pz] of postPos) {
-        const p = new THREE.Mesh(postGeo, darkWoodMat);
-        p.position.set(px, -0.7, pz);
-        g.add(p);
-      }
-
-      // Dockhouse sitting on the land side (-Z)
-      const house = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.8, 3.4), wallMat);
-      house.position.set(0, 1.9, -2.5);
-      g.add(house);
-
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.6, 2.1, 4), roofMat);
-      roof.position.set(0, 4.3, -2.5);
-      roof.rotation.y = Math.PI * 0.25;
-      g.add(roof);
-
-      // Cargo crates
-      const crate1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.9, 0.95), crateMat);
-      crate1.position.set(-0.9, 1.5, 1.1);
-      const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.72, 0.75), crateMat);
-      crate2.position.set(0.8, 1.4, 2.6);
-      g.add(crate1, crate2);
-
-      return g;
-    }
-
-    // Shared custom Jolly Roger canvas texture for pirate flags
+    // Shared custom Jolly Roger canvas texture for pirate flags (ships & harbor lighthouse)
     const jollyTex = (() => {
       const c = document.createElement("canvas");
       c.width = 128;
@@ -2082,6 +2356,402 @@
       tex.needsUpdate = true;
       return tex;
     })();
+
+    // Striped Caribbean awning textures for the harbor tavern & market stall
+    function makeStripeTex(colA, colB) {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 64;
+      const ctx = c.getContext("2d");
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = i % 2 === 0 ? colA : colB;
+        ctx.fillRect(i * 16, 0, 16, 64);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+    const tavernAwningTex = makeStripeTex("#c83e2f", "#f7ecd4");
+    const marketAwningTex = makeStripeTex("#1f8b9c", "#f7d463");
+
+    function createPortMesh() {
+      const g = new THREE.Group();
+
+      const woodMat = new THREE.MeshStandardMaterial({ color: "#8c5c34", roughness: 0.88, flatShading: true });
+      const plankMat = new THREE.MeshStandardMaterial({ color: "#a16e40", roughness: 0.86, flatShading: true });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: "#4c2f19", roughness: 0.92, flatShading: true });
+      const stoneMat = new THREE.MeshStandardMaterial({ color: "#878177", roughness: 0.93, flatShading: true });
+      const lightStoneMat = new THREE.MeshStandardMaterial({ color: "#b5ac9c", roughness: 0.88, flatShading: true });
+      const plasterMat = new THREE.MeshStandardMaterial({ color: "#f2e2c6", roughness: 0.84 });
+      const warmPlasterMat = new THREE.MeshStandardMaterial({ color: "#e8cca2", roughness: 0.86 });
+      const whitewashMat = new THREE.MeshStandardMaterial({ color: "#f5efe2", roughness: 0.82 });
+      const redRoofMat = new THREE.MeshStandardMaterial({ color: "#ba4836", roughness: 0.78, flatShading: true });
+      const slateRoofMat = new THREE.MeshStandardMaterial({ color: "#4a535c", roughness: 0.82, flatShading: true });
+      const stripeRedMat = new THREE.MeshStandardMaterial({ color: "#b8362a", roughness: 0.78 });
+      const copperMat = new THREE.MeshStandardMaterial({ color: "#3d7a6e", roughness: 0.62, metalness: 0.25, flatShading: true });
+      const crateMat = new THREE.MeshStandardMaterial({ color: "#c9944a", roughness: 0.86 });
+      const barrelMat = new THREE.MeshStandardMaterial({ color: "#724322", roughness: 0.88 });
+      const ironMat = new THREE.MeshStandardMaterial({ color: "#25272b", roughness: 0.50, metalness: 0.68 });
+      const brassMat = new THREE.MeshStandardMaterial({ color: "#d4a644", roughness: 0.40, metalness: 0.62 });
+      const winGlowMat = new THREE.MeshStandardMaterial({
+        color: "#ffe196",
+        emissive: "#f0a22e",
+        emissiveIntensity: 1.05,
+        roughness: 0.3,
+      });
+      const beaconMat = new THREE.MeshStandardMaterial({
+        color: "#fff7c4",
+        emissive: "#ffbe42",
+        emissiveIntensity: 1.8,
+        roughness: 0.15,
+      });
+      const beaconGlowMat = new THREE.MeshBasicMaterial({
+        color: "#ffd975",
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+      });
+      const tavernAwningMat = new THREE.MeshStandardMaterial({ map: tavernAwningTex, roughness: 0.86, side: THREE.DoubleSide });
+      const marketAwningMat = new THREE.MeshStandardMaterial({ map: marketAwningTex, roughness: 0.86, side: THREE.DoubleSide });
+      const flagMat = new THREE.MeshStandardMaterial({ map: jollyTex, roughness: 0.88, side: THREE.DoubleSide });
+      const ropeMat = new THREE.LineBasicMaterial({ color: "#3b2c1d", transparent: true, opacity: 0.85 });
+
+      const addBox = (w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z);
+        if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+        g.add(m);
+        return m;
+      };
+
+      // =====================================================================
+      // 1. STONE SEAWALL QUAY & TERRACED HARBOR PLAZA (deep skirting to -6.5)
+      // =====================================================================
+      // Main heavy cobblestone seawall foundation (embeds cleanly into any beach slope)
+      addBox(18.4, 7.8, 8.6, stoneMat, 0, -2.55, -2.35);
+      // Light sandstone coping slabs along the plaza deck
+      addBox(18.8, 0.34, 8.9, lightStoneMat, 0, 1.48, -2.35);
+      // Raised back terrace for the buildings
+      addBox(17.4, 0.55, 5.4, lightStoneMat, 0.2, 1.86, -4.05);
+      // Timber waterfront boardwalk connecting all 3 docks
+      addBox(17.8, 0.24, 2.35, plankMat, 0, 1.72, 0.72);
+      // Stone steps from boardwalk up to building terrace
+      addBox(4.2, 0.26, 0.85, stoneMat, -1.6, 1.68, -1.05);
+      addBox(3.4, 0.26, 0.85, stoneMat, 3.4, 1.68, -1.05);
+
+      // Low coastal parapet walls along quay front between piers
+      addBox(3.2, 0.65, 0.45, stoneMat, -3.55, 1.98, 1.82);
+      addBox(3.2, 0.65, 0.45, stoneMat, 3.55, 1.98, 1.82);
+      // Stone corner bollards
+      for (const bx of [-8.8, -5.0, -2.05, 2.05, 5.0, 8.8]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.95, 6), lightStoneMat);
+        post.position.set(bx, 2.15, 1.82);
+        g.add(post);
+      }
+
+      // =====================================================================
+      // 2. THREE DISTINCT WOODEN DOCKS / PIERS EXTENDING INTO +Z (WATER)
+      // =====================================================================
+      const pilingGeo = new THREE.CylinderGeometry(0.24, 0.27, 8.2, 6);
+      const addPiling = (px, pz, topY = 1.45) => {
+        const p = new THREE.Mesh(pilingGeo, darkWoodMat);
+        p.position.set(px, topY - 4.1, pz);
+        g.add(p);
+      };
+      const addLantern = (lx, ly, lz) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 2.35, 5), darkWoodMat);
+        pole.position.set(lx, ly + 1.15, lz);
+        g.add(pole);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.26, 5), ironMat);
+        cap.position.set(lx, ly + 2.52, lz);
+        g.add(cap);
+        const lamp = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), winGlowMat);
+        lamp.position.set(lx, ly + 2.26, lz);
+        g.add(lamp);
+      };
+
+      // --- 2A. MAIN GRAND CARGO PIER (Center: x=0, z=1.8 -> 14.4) ---
+      addBox(4.1, 0.48, 12.6, woodMat, 0, 1.05, 8.05);
+      // Cross plank ribs for visual depth
+      for (let pz = 2.6; pz <= 13.6; pz += 1.55) {
+        addBox(4.32, 0.12, 0.34, darkWoodMat, 0, 1.32, pz);
+      }
+      // Wide T-head unloading wharf at tip
+      addBox(9.6, 0.52, 2.9, plankMat, 0, 1.05, 13.55);
+      addBox(9.8, 0.18, 0.28, darkWoodMat, 0, 1.34, 14.92);
+      addBox(9.8, 0.18, 0.28, darkWoodMat, 0, 1.34, 12.18);
+
+      const mainPilings = [
+        [-1.85, 2.6], [1.85, 2.6], [-1.85, 5.8], [1.85, 5.8],
+        [-1.85, 9.0], [1.85, 9.0], [-1.85, 12.2], [1.85, 12.2],
+        [-4.55, 12.3], [-4.55, 14.7], [4.55, 12.3], [4.55, 14.7],
+        [-2.2, 14.7], [2.2, 14.7],
+      ];
+      for (const [px, pz] of mainPilings) addPiling(px, pz, 1.55);
+
+      // Mooring cleats & glowing pier lanterns on Main Pier
+      addLantern(-1.95, 1.25, 2.6);
+      addLantern(1.95, 1.25, 2.6);
+      addLantern(-4.45, 1.28, 14.55);
+
+      // Wooden Harbor Cargo Crane on east side of Main Pier T-head
+      const craneX = 3.1, craneZ = 13.35;
+      addBox(1.5, 0.45, 1.5, darkWoodMat, craneX, 1.48, craneZ);
+      const craneMast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 4.9, 6), darkWoodMat);
+      craneMast.position.set(craneX, 3.85, craneZ);
+      g.add(craneMast);
+      const craneBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 4.4, 6), woodMat);
+      craneBoom.position.set(craneX + 0.9, 5.45, craneZ + 1.05);
+      craneBoom.rotation.set(0.68, 0, -0.58);
+      g.add(craneBoom);
+      const craneStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 2.2, 5), darkWoodMat);
+      craneStrut.position.set(craneX + 0.45, 4.15, craneZ + 0.52);
+      craneStrut.rotation.set(0.75, 0, -0.62);
+      g.add(craneStrut);
+      // Hanging rope & suspended cargo crate over the water
+      const tipX = craneX + 1.85, tipY = 6.65, tipZ = craneZ + 2.15;
+      const ropePts = [
+        new THREE.Vector3(craneX, 6.2, craneZ),
+        new THREE.Vector3(tipX, tipY, tipZ),
+        new THREE.Vector3(tipX, 3.55, tipZ),
+      ];
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ropePts), ropeMat));
+      addBox(1.25, 1.15, 1.25, crateMat, tipX, 2.95, tipZ, 0, 0.35, 0);
+
+      // --- 2B. WEST FISHING & BOAT SLIP JETTY (x=-6.6, z=1.8 -> 10.2) ---
+      addBox(2.55, 0.42, 8.6, woodMat, -6.6, 0.96, 6.05);
+      addBox(3.8, 0.42, 2.0, plankMat, -6.1, 0.96, 9.8);
+      for (const [px, pz] of [[-7.7, 3.0], [-5.5, 3.0], [-7.7, 6.4], [-5.5, 6.4], [-7.7, 9.8], [-4.4, 9.8]]) {
+        addPiling(px, pz, 1.42);
+      }
+      addLantern(-7.65, 1.15, 9.75);
+
+      // Moored miniature wooden rowboat floating in the slip between West Jetty and Main Pier!
+      const rowboat = new THREE.Group();
+      const rbHull = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.56, 3.1), darkWoodMat);
+      rbHull.position.set(0, 0.12, 0);
+      rowboat.add(rbHull);
+      const rbBow = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.0, 4), darkWoodMat);
+      rbBow.rotation.x = Math.PI * 0.5;
+      rbBow.rotation.y = Math.PI * 0.25;
+      rbBow.scale.set(1.0, 1.0, 0.45);
+      rbBow.position.set(0, 0.12, 1.85);
+      rowboat.add(rbBow);
+      const rbBench1 = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.10, 0.36), plankMat);
+      rbBench1.position.set(0, 0.38, -0.45);
+      const rbBench2 = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.10, 0.36), plankMat);
+      rbBench2.position.set(0, 0.38, 0.55);
+      rowboat.add(rbBench1, rbBench2);
+      rowboat.position.set(-4.05, 0.05, 6.75);
+      rowboat.rotation.y = 0.18;
+      g.add(rowboat);
+
+      // --- 2C. EAST SUPPLY & MUNITIONS WHARF (x=+6.6, z=1.8 -> 10.6) ---
+      addBox(2.9, 0.44, 9.0, woodMat, 6.6, 1.00, 6.25);
+      addBox(4.3, 0.44, 2.3, plankMat, 6.1, 1.00, 10.1);
+      for (const [px, pz] of [[5.3, 3.2], [7.9, 3.2], [5.3, 6.8], [7.9, 6.8], [4.2, 10.1], [8.0, 10.1]]) {
+        addPiling(px, pz, 1.46);
+      }
+      addLantern(7.85, 1.18, 10.05);
+
+      // Barrels, crates & cannonball pyramid stacked on the East Wharf & Main Pier
+      const barrelGeo = new THREE.CylinderGeometry(0.30, 0.32, 0.78, 8);
+      const addBarrel = (bx, by, bz) => {
+        const b = new THREE.Mesh(barrelGeo, barrelMat);
+        b.position.set(bx, by + 0.39, bz);
+        g.add(b);
+      };
+      addBarrel(5.95, 1.22, 4.8);
+      addBarrel(6.65, 1.22, 4.95);
+      addBarrel(6.25, 1.22, 5.55);
+      addBarrel(6.30, 2.00, 5.10);
+      addBarrel(-6.85, 1.18, 4.2);
+      addBarrel(-6.15, 1.18, 4.45);
+      addBox(1.15, 1.05, 1.15, crateMat, -1.15, 1.80, 13.1, 0, 0.25, 0);
+      addBox(0.92, 0.88, 0.92, crateMat, -2.25, 1.72, 13.45, 0, -0.30, 0);
+      addBox(0.85, 0.82, 0.85, crateMat, -1.55, 2.68, 13.2, 0, 0.60, 0);
+      addBox(1.10, 0.96, 1.10, crateMat, 6.85, 1.68, 8.95, 0, 0.15, 0);
+
+      // Iron cannonball pyramid on the East Wharf
+      const ballGeo = new THREE.SphereGeometry(0.22, 7, 6);
+      for (const [ox, oz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) {
+        const cb = new THREE.Mesh(ballGeo, ironMat);
+        cb.position.set(5.25 + ox, 1.42, 9.85 + oz);
+        g.add(cb);
+      }
+      const cbTop = new THREE.Mesh(ballGeo, ironMat);
+      cbTop.position.set(5.25, 1.74, 9.85);
+      g.add(cbTop);
+
+      // =====================================================================
+      // 3. FOUR DISTINCT HARBOR BUILDINGS ON THE LAND-SIDE QUAY (-Z)
+      // =====================================================================
+
+      // --- 3A. 2-STORY PIRATE HARBOR TAVERN ("THE GOLDEN ANCHOR") (x=-3.2, z=-3.9) ---
+      const tx = -3.2, tz = -3.9;
+      // Ground floor stucco
+      addBox(5.4, 2.65, 4.3, plasterMat, tx, 3.40, tz);
+      // Dark timber corner posts & trim belt
+      addBox(5.6, 0.26, 4.5, darkWoodMat, tx, 4.75, tz);
+      for (const cx of [-2.68, 2.68]) {
+        for (const cz of [-2.12, 2.12]) {
+          addBox(0.28, 2.75, 0.28, darkWoodMat, tx + cx, 3.42, tz + cz);
+        }
+      }
+      // Overhanging half-timbered 2nd story
+      addBox(5.95, 2.25, 4.85, warmPlasterMat, tx, 5.95, tz);
+      for (const cx of [-2.95, 0, 2.95]) {
+        addBox(0.24, 2.30, 4.95, darkWoodMat, tx + cx, 5.95, tz);
+      }
+      // Pitched gable terracotta roof (2 crisp angled slopes + triangular gable ends)
+      const roofLen = 6.55;
+      const roofSlopeW = 3.65;
+      addBox(roofLen, 0.30, roofSlopeW, redRoofMat, tx, 8.05, tz + 1.38, 0.62, 0, 0);
+      addBox(roofLen, 0.30, roofSlopeW, redRoofMat, tx, 8.05, tz - 1.38, -0.62, 0, 0);
+      addBox(roofLen + 0.12, 0.34, 0.42, darkWoodMat, tx, 9.15, tz);
+      // Gable infill triangles on left & right walls
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-2.42, 0);
+      gableShape.lineTo(2.42, 0);
+      gableShape.lineTo(0, 2.05);
+      gableShape.closePath();
+      const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 5.9, bevelEnabled: false });
+      gableGeo.rotateY(Math.PI * 0.5);
+      const gableMesh = new THREE.Mesh(gableGeo, warmPlasterMat);
+      gableMesh.position.set(tx - 2.95, 7.05, tz);
+      g.add(gableMesh);
+      // Stone chimney
+      addBox(0.95, 2.6, 0.95, stoneMat, tx - 1.75, 8.85, tz - 1.15);
+      addBox(1.18, 0.28, 1.18, lightStoneMat, tx - 1.75, 10.18, tz - 1.15);
+      // Tavern arched door & glowing warm windows
+      addBox(1.15, 1.85, 0.22, darkWoodMat, tx - 0.55, 3.05, tz + 2.15);
+      addBox(0.92, 0.92, 0.16, winGlowMat, tx + 1.35, 3.55, tz + 2.15);
+      addBox(1.05, 0.92, 0.16, winGlowMat, tx - 1.55, 6.00, tz + 2.42);
+      addBox(1.05, 0.92, 0.16, winGlowMat, tx + 1.45, 6.00, tz + 2.42);
+      addBox(0.16, 0.92, 1.05, winGlowMat, tx - 2.98, 6.00, tz);
+      // Red-and-cream striped canvas porch awning over front entrance
+      const tavernAwning = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.1), tavernAwningMat);
+      tavernAwning.position.set(tx, 4.35, tz + 3.05);
+      tavernAwning.rotation.x = -Math.PI * 0.36;
+      g.add(tavernAwning);
+      addBox(0.16, 2.0, 0.16, darkWoodMat, tx - 2.4, 3.05, tz + 3.85);
+      addBox(0.16, 2.0, 0.16, darkWoodMat, tx + 2.4, 3.05, tz + 3.85);
+
+      // --- 3B. TALL STONE HARBOR LIGHTHOUSE & WATCHTOWER (x=+6.3, z=-3.6) ---
+      const lx = 6.3, lz = -3.6;
+      // Heavy octagonal stone foundation
+      const lhBase = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.75, 2.4, 8), stoneMat);
+      lhBase.position.set(lx, 2.95, lz);
+      g.add(lhBase);
+      // Tapered whitewashed tower body
+      const lhBody = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 2.08, 7.2, 10), whitewashMat);
+      lhBody.position.set(lx, 7.65, lz);
+      g.add(lhBody);
+      // Classic maritime crimson painted mid-band
+      const lhBand = new THREE.Mesh(new THREE.CylinderGeometry(1.64, 1.84, 1.85, 10), stripeRedMat);
+      lhBand.position.set(lx, 7.85, lz);
+      g.add(lhBand);
+      // Small arched tower door & slit window
+      addBox(0.95, 1.55, 0.45, darkWoodMat, lx, 2.85, lz + 2.38);
+      addBox(0.45, 0.72, 0.32, winGlowMat, lx, 6.2, lz + 1.82);
+      // Corbelled timber & iron gallery deck
+      const lhDeck = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 1.58, 0.55, 10), darkWoodMat);
+      lhDeck.position.set(lx, 11.45, lz);
+      g.add(lhDeck);
+      const lhRail = new THREE.Mesh(new THREE.CylinderGeometry(2.08, 2.08, 0.62, 10, 1, true), ironMat);
+      lhRail.position.set(lx, 12.02, lz);
+      g.add(lhRail);
+      // Glowing glass lantern room + pulsing beacon core & halo
+      const beaconCore = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 1.55, 8), beaconMat);
+      beaconCore.position.set(lx, 12.50, lz);
+      g.add(beaconCore);
+      const beaconGlow = new THREE.Mesh(new THREE.SphereGeometry(1.42, 12, 10), beaconGlowMat);
+      beaconGlow.position.set(lx, 12.48, lz);
+      g.add(beaconGlow);
+      // Vertical brass lantern mullions
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.65, 5), brassMat);
+        bar.position.set(lx + Math.cos(a) * 1.15, 12.50, lz + Math.sin(a) * 1.15);
+        g.add(bar);
+      }
+      // Copper-patina conical spire roof
+      const lhSpire = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.35, 10), copperMat);
+      lhSpire.position.set(lx, 14.42, lz);
+      g.add(lhSpire);
+      // Tall flagpole + fluttering Jolly Roger harbor flag!
+      const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.10, 3.8, 6), darkWoodMat);
+      flagPole.position.set(lx, 16.95, lz);
+      g.add(flagPole);
+      const harborFlag = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 1.55, 4, 1), flagMat);
+      harborFlag.position.set(lx + 1.32, 17.95, lz);
+      g.add(harborFlag);
+
+      // --- 3C. TIMBER BOATHOUSE & CARGO WAREHOUSE (x=+1.85, z=-4.3) ---
+      const wx = 1.85, wz = -4.3;
+      addBox(4.3, 3.05, 4.1, woodMat, wx, 3.60, wz);
+      // Timber structural pilasters
+      for (const ox of [-2.12, 0, 2.12]) {
+        addBox(0.24, 3.12, 4.2, darkWoodMat, wx + ox, 3.60, wz);
+      }
+      // Double wooden cargo doors facing the main pier
+      addBox(2.15, 2.25, 0.24, darkWoodMat, wx, 3.20, wz + 2.04);
+      addBox(0.88, 1.95, 0.28, plankMat, wx - 0.52, 3.20, wz + 2.06);
+      addBox(0.88, 1.95, 0.28, plankMat, wx + 0.52, 3.20, wz + 2.06);
+      // Slated weathered gable roof + cargo hoist beam
+      addBox(4.85, 0.26, 3.15, slateRoofMat, wx, 5.90, wz + 1.15, 0.56, 0, 0);
+      addBox(4.85, 0.26, 3.15, slateRoofMat, wx, 5.90, wz - 1.15, -0.56, 0, 0);
+      const wGableShape = new THREE.Shape();
+      wGableShape.moveTo(-2.05, 0);
+      wGableShape.lineTo(2.05, 0);
+      wGableShape.lineTo(0, 1.65);
+      wGableShape.closePath();
+      const wGableGeo = new THREE.ExtrudeGeometry(wGableShape, { depth: 4.3, bevelEnabled: false });
+      wGableGeo.rotateY(Math.PI * 0.5);
+      const wGable = new THREE.Mesh(wGableGeo, woodMat);
+      wGable.position.set(wx - 2.15, 5.10, wz);
+      g.add(wGable);
+      // Overhanging pulley beam at roof peak
+      addBox(0.24, 0.24, 1.85, darkWoodMat, wx, 5.65, wz + 2.55);
+
+      // --- 3D. HARBOR MARKET STALL & WESTERN STONE CANNON BASTION (x=-7.6, z=-2.2) ---
+      const mx = -7.6, mz = -3.45;
+      // 4 posts + colorful turquoise/gold market awning + goods counter
+      for (const ox of [-1.25, 1.25]) {
+        for (const oz of [-0.95, 0.95]) {
+          addBox(0.16, 2.35, 0.16, darkWoodMat, mx + ox, 3.25, mz + oz);
+        }
+      }
+      const mAwning = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.45), marketAwningMat);
+      mAwning.position.set(mx, 4.42, mz);
+      mAwning.rotation.x = -Math.PI * 0.43;
+      g.add(mAwning);
+      addBox(2.25, 0.92, 0.95, plankMat, mx, 2.58, mz + 0.35);
+      addBox(0.62, 0.58, 0.62, crateMat, mx - 0.55, 3.30, mz + 0.32, 0, 0.3, 0);
+      addBox(0.55, 0.52, 0.55, redRoofMat, mx + 0.45, 3.26, mz + 0.36, 0, -0.2, 0);
+
+      // Stone Coastal Defense Bastion wall on west corner with 2 miniature harbor cannons!
+      addBox(3.5, 1.35, 0.65, stoneMat, -7.45, 2.30, 1.55);
+      addBox(0.65, 1.35, 3.1, stoneMat, -8.95, 2.30, 0.15);
+      // Battlement merlons
+      for (const ox of [-8.8, -7.45, -6.1]) {
+        addBox(0.82, 0.52, 0.68, lightStoneMat, ox, 3.18, 1.55);
+      }
+      const harborCannonGeo = new THREE.CylinderGeometry(0.14, 0.20, 1.25, 7);
+      harborCannonGeo.rotateX(Math.PI * 0.5);
+      for (const cx of [-8.1, -6.75]) {
+        addBox(0.55, 0.36, 0.72, darkWoodMat, cx, 2.02, 1.05);
+        const hc = new THREE.Mesh(harborCannonGeo, ironMat);
+        hc.position.set(cx, 2.32, 1.48);
+        g.add(hc);
+      }
+
+      g.userData.flag = harborFlag;
+      g.userData.beacon = beaconCore;
+      g.userData.beaconGlow = beaconGlow;
+      g.userData.rowboat = rowboat;
+      return g;
+    }
 
     function createPirateShipMesh(isEnemy = false) {
       const g = new THREE.Group();
@@ -2402,6 +3072,17 @@
     const _quat = new THREE.Quaternion();
     const _euler = new THREE.Euler();
     const _scale = new THREE.Vector3();
+    const _upVec = new THREE.Vector3(0, 1, 0);
+    const _surfNorm = new THREE.Vector3();
+
+    function sampleTerrainNormal(x, z, out) {
+      const d = 1.8;
+      const hL = sampleHeight(x - d, z);
+      const hR = sampleHeight(x + d, z);
+      const hU = sampleHeight(x, z - d);
+      const hD = sampleHeight(x, z + d);
+      return out.set(hL - hR, 2.0 * d, hU - hD).normalize();
+    }
 
     function hash2(x, y) {
       const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -2528,7 +3209,7 @@
     }
 
     function classifyTree(slot) {
-      if (isNearPort(slot.x, slot.z, 7.2)) return null;
+      if (isNearPort(slot.x, slot.z, 11.5)) return null;
       const h = sampleHeight(slot.x, slot.z);
       // Strictly never spawn palm trees on beach sand (sand completely ends below h = 3.55 even with biome noise)
       if (h < 3.65) return null;
@@ -2542,21 +3223,25 @@
       if (minN < 3.15) return null;
 
       // Dense tropical palm groves that thicken with elevation
-      if (h < 6.8) return slot.chance < 0.62 ? "palm" : null;
-      if (h < 10.6) return slot.chance < 0.86 ? "palm" : null;
+      if (h < 6.8) return slot.chance < 0.68 ? "palm" : null;
+      if (h < 10.6) return slot.chance < 0.90 ? "palm" : null;
       return slot.chance < 0.99 ? "palm" : null;
     }
 
-    // --- GPU-Instanced Boulders & Random Tropical Nature Props (lazy cell spawning) ---
-    const ROCK_CELLS = 160;
-    const GRASS_CELLS = 240;
-    const BUSH_CELLS = 195;
-    const FLOWER_CELLS = 175;
-    const DRIFT_CELLS = 115;
+    // --- GPU-Instanced Boulders, Scattered Stones & Lush Tropical Undergrowth (lazy cell spawning) ---
+    const ROCK_CELLS = 320;
+    const PEBBLE_CELLS = 440;
+    const GRASS_CELLS = 580;
+    const BUSH_CELLS = 450;
+    const BROADLEAF_CELLS = 385;
+    const FLOWER_CELLS = 370;
+    const DRIFT_CELLS = 145;
 
     const boulders = new Map();
+    const pebbles = new Map();
     const grassTufts = new Map();
     const bushes = new Map();
+    const broadleafs = new Map();
     const flowers = new Map();
     const driftwoods = new Map();
     let natureDirty = false;
@@ -2576,8 +3261,56 @@
       };
     }
 
+    // Pack 1-draw-call terrain-aligned soft contact shadows under every palm crown & boulder
+    function syncContactShadows() {
+      let sIdx = 0;
+
+      // Palm canopy dappled ground shadows (offset gently away from sunDir)
+      for (const [, tree] of trees) {
+        if (sIdx >= MAX_SHADOWS) break;
+        const sc = tree.scale * tree.scaleBase;
+        if (sc < 0.08) continue;
+        const sx = tree.x - sunDir.x * 1.9 * sc;
+        const sz = tree.z - sunDir.z * 1.9 * sc;
+        const sh = sampleHeight(sx, sz);
+        if (sh < 0.35) continue;
+        sampleTerrainNormal(sx, sz, _surfNorm);
+        if (_surfNorm.y < 0.62) continue; // skip sheer vertical cliff faces
+        _pos.set(sx, sh + 0.14, sz);
+        _quat.setFromUnitVectors(_upVec, _surfNorm);
+        const rad = 5.4 * sc;
+        _scale.set(rad, 1.0, rad);
+        _matT.compose(_pos, _quat, _scale);
+        shadowIM.setMatrixAt(sIdx, _matT);
+        sIdx++;
+      }
+
+      // Grounded AO shadow pools tucked under boulders & rocky outcrops
+      for (const [, b] of boulders) {
+        if (sIdx >= MAX_SHADOWS) break;
+        const sc = b.scale * b.scaleBase;
+        if (sc < 0.25) continue;
+        const sx = b.x - sunDir.x * 0.45 * sc;
+        const sz = b.z - sunDir.z * 0.45 * sc;
+        const sh = sampleHeight(sx, sz);
+        if (sh < 0.45) continue;
+        sampleTerrainNormal(sx, sz, _surfNorm);
+        if (_surfNorm.y < 0.58) continue;
+        _pos.set(sx, sh + 0.11, sz);
+        _quat.setFromUnitVectors(_upVec, _surfNorm);
+        const rad = 3.8 * sc;
+        _scale.set(rad, 1.0, rad);
+        _matT.compose(_pos, _quat, _scale);
+        shadowIM.setMatrixAt(sIdx, _matT);
+        sIdx++;
+      }
+
+      shadowIM.count = sIdx;
+      shadowIM.instanceMatrix.needsUpdate = true;
+    }
+
     function syncNatureInstances() {
-      // 1. Boulders & dramatic rocky outcrops (bigger, denser, plus natural companion rocks)
+      // 1. Mossy Boulders & dramatic rocky outcrops (denser + 2–3 natural companion stones)
       let bIdx = 0;
       for (const [, b] of boulders) {
         if (bIdx >= MAX_BOULDERS) break;
@@ -2601,21 +3334,21 @@
         boulderIM.setColorAt(bIdx, col);
         bIdx++;
 
-        // Add 1–2 smaller tucked companion stones around larger boulders for rocky clusters
-        if (b.isOutcrop) {
-          const extras = prand(seed, 8) > 0.45 ? 2 : 1;
+        // Tuck 1–3 companion stones around outcrops & medium boulders for realistic rock piles
+        if (b.isOutcrop || prand(seed, 9) > 0.60) {
+          const extras = b.isOutcrop ? (prand(seed, 8) > 0.35 ? 3 : 2) : 1;
           for (let e = 0; e < extras && bIdx < MAX_BOULDERS; e++) {
-            const ang = yaw + 1.3 + e * 2.25 + prand(seed, 10 + e) * 0.9;
-            const dist = (0.85 + prand(seed, 14 + e) * 0.65) * Math.max(sx, sz) * 1.15;
+            const ang = yaw + 1.1 + e * 2.05 + prand(seed, 10 + e) * 0.85;
+            const dist = (0.82 + prand(seed, 14 + e) * 0.72) * Math.max(sx, sz) * 1.15;
             const ex = b.x + Math.cos(ang) * dist;
             const ez = b.z + Math.sin(ang) * dist;
             const eh = sampleHeight(ex, ez);
             if (eh < 3.65) continue;
-            const cSc = sc * (0.38 + prand(seed, 18 + e) * 0.30);
+            const cSc = sc * (0.36 + prand(seed, 18 + e) * 0.32);
             _pos.set(ex, eh - 0.28 * cSc, ez);
             _euler.set((prand(seed, 22 + e) - 0.5) * 0.5, prand(seed, 26 + e) * Math.PI * 2, (prand(seed, 30 + e) - 0.5) * 0.5);
             _quat.setFromEuler(_euler);
-            _scale.set(cSc * 1.12, cSc * 0.78, cSc * 0.95);
+            _scale.set(cSc * 1.14, cSc * 0.76, cSc * 0.94);
             _matT.compose(_pos, _quat, _scale);
             boulderIM.setMatrixAt(bIdx, _matT);
             const col2 = boulderColors[Math.floor(prand(seed, 34 + e) * boulderColors.length)];
@@ -2628,7 +3361,29 @@
       boulderIM.instanceMatrix.needsUpdate = true;
       if (boulderIM.instanceColor) boulderIM.instanceColor.needsUpdate = true;
 
-      // 2. Swaying high grass tufts
+      // 1B. Scattered stone & pebble clusters (inland slopes, ridges & rocky coves)
+      let pIdx = 0;
+      for (const [, p] of pebbles) {
+        if (pIdx >= MAX_PEBBLES) break;
+        const sc = p.scale * p.scaleBase;
+        if (sc < 0.03) continue;
+        const seed = p.seed;
+        const yaw = prand(seed, 1) * Math.PI * 2;
+        const col = pebbleColors[Math.floor(prand(seed, 2) * pebbleColors.length)];
+        _pos.set(p.x, p.y - 0.14 * sc, p.z);
+        _euler.set((prand(seed, 3) - 0.5) * 0.28, yaw, (prand(seed, 4) - 0.5) * 0.28);
+        _quat.setFromEuler(_euler);
+        _scale.set(sc * (0.85 + prand(seed, 5) * 0.55), sc * (0.72 + prand(seed, 6) * 0.48), sc * (0.85 + prand(seed, 7) * 0.55));
+        _matT.compose(_pos, _quat, _scale);
+        pebbleIM.setMatrixAt(pIdx, _matT);
+        pebbleIM.setColorAt(pIdx, col);
+        pIdx++;
+      }
+      pebbleIM.count = pIdx;
+      pebbleIM.instanceMatrix.needsUpdate = true;
+      if (pebbleIM.instanceColor) pebbleIM.instanceColor.needsUpdate = true;
+
+      // 2. Lush swaying high grass meadows (with natural multi-clump thickening!)
       let gIdx = 0;
       for (const [, g] of grassTufts) {
         if (gIdx >= MAX_GRASS) break;
@@ -2637,7 +3392,7 @@
         const seed = g.seed;
         const yaw = prand(seed, 1) * Math.PI * 2;
         const hMul = 0.80 + prand(seed, 2) * 0.65;
-        const wMul = 0.85 + prand(seed, 3) * 0.45;
+        const wMul = 0.88 + prand(seed, 3) * 0.48;
         const col = grassColors[Math.floor(prand(seed, 4) * grassColors.length)];
 
         _pos.set(g.x, g.y - 0.10, g.z);
@@ -2649,30 +3404,32 @@
         grassIM.setColorAt(gIdx, col);
         gIdx++;
 
-        // Lush double-clump on taller meadow tufts
-        if (g.scaleBase > 1.25 && gIdx < MAX_GRASS) {
-          const ang = yaw + 1.1;
-          const ox = g.x + Math.cos(ang) * 0.65;
-          const oz = g.z + Math.sin(ang) * 0.65;
+        // Add 1–2 lush overlapping meadow clumps for rich rolling grass carpets
+        const extraClumps = g.scaleBase > 1.30 ? 2 : (g.scaleBase > 0.98 ? 1 : 0);
+        for (let c = 0; c < extraClumps && gIdx < MAX_GRASS; c++) {
+          const ang = yaw + 1.05 + c * 2.15;
+          const dist = 0.58 + c * 0.34;
+          const ox = g.x + Math.cos(ang) * dist;
+          const oz = g.z + Math.sin(ang) * dist;
           const oh = sampleHeight(ox, oz);
-          if (oh >= 3.60) {
-            _pos.set(ox, oh - 0.10, oz);
-            _euler.set(0, yaw + 0.85, 0);
-            _quat.setFromEuler(_euler);
-            _scale.set(sc * 0.82, sc * hMul * 0.84, sc * 0.82);
-            _matT.compose(_pos, _quat, _scale);
-            grassIM.setMatrixAt(gIdx, _matT);
-            const col2 = grassColors[Math.floor(prand(seed, 8) * grassColors.length)];
-            grassIM.setColorAt(gIdx, col2);
-            gIdx++;
-          }
+          if (oh < 3.60) continue;
+          _pos.set(ox, oh - 0.10, oz);
+          _euler.set(0, yaw + 0.85 + c * 1.4, 0);
+          _quat.setFromEuler(_euler);
+          const fSc = 0.82 - c * 0.12;
+          _scale.set(sc * fSc, sc * hMul * (0.86 - c * 0.10), sc * fSc);
+          _matT.compose(_pos, _quat, _scale);
+          grassIM.setMatrixAt(gIdx, _matT);
+          const col2 = grassColors[Math.floor(prand(seed, 8 + c) * grassColors.length)];
+          grassIM.setColorAt(gIdx, col2);
+          gIdx++;
         }
       }
       grassIM.count = gIdx;
       grassIM.instanceMatrix.needsUpdate = true;
       if (grassIM.instanceColor) grassIM.instanceColor.needsUpdate = true;
 
-      // 3. Low tropical ferns & island bushes
+      // 3. Double-tier tropical ferns & island undergrowth
       let fIdx = 0;
       for (const [, f] of bushes) {
         if (fIdx >= MAX_BUSHES) break;
@@ -2684,7 +3441,7 @@
         _pos.set(f.x, f.y - 0.08, f.z);
         _euler.set((prand(seed, 3) - 0.5) * 0.18, yaw, (prand(seed, 4) - 0.5) * 0.18);
         _quat.setFromEuler(_euler);
-        _scale.set(sc * (0.9 + prand(seed, 5) * 0.35), sc * (0.85 + prand(seed, 6) * 0.40), sc * (0.9 + prand(seed, 7) * 0.35));
+        _scale.set(sc * (0.9 + prand(seed, 5) * 0.38), sc * (0.85 + prand(seed, 6) * 0.44), sc * (0.9 + prand(seed, 7) * 0.38));
         _matT.compose(_pos, _quat, _scale);
         bushIM.setMatrixAt(fIdx, _matT);
         bushIM.setColorAt(fIdx, col);
@@ -2694,7 +3451,29 @@
       bushIM.instanceMatrix.needsUpdate = true;
       if (bushIM.instanceColor) bushIM.instanceColor.needsUpdate = true;
 
-      // 4. Tropical hibiscus / wild flowers
+      // 3B. Broadleaf elephant-ear / banana-leaf tropical jungle shrubs
+      let blIdx = 0;
+      for (const [, bl] of broadleafs) {
+        if (blIdx >= MAX_BROADLEAF) break;
+        const sc = bl.scale * bl.scaleBase;
+        if (sc < 0.03) continue;
+        const seed = bl.seed;
+        const yaw = prand(seed, 1) * Math.PI * 2;
+        const col = broadleafColors[Math.floor(prand(seed, 2) * broadleafColors.length)];
+        _pos.set(bl.x, bl.y - 0.10, bl.z);
+        _euler.set((prand(seed, 3) - 0.5) * 0.16, yaw, (prand(seed, 4) - 0.5) * 0.16);
+        _quat.setFromEuler(_euler);
+        _scale.set(sc * (0.90 + prand(seed, 5) * 0.42), sc * (0.88 + prand(seed, 6) * 0.46), sc * (0.90 + prand(seed, 7) * 0.42));
+        _matT.compose(_pos, _quat, _scale);
+        broadleafIM.setMatrixAt(blIdx, _matT);
+        broadleafIM.setColorAt(blIdx, col);
+        blIdx++;
+      }
+      broadleafIM.count = blIdx;
+      broadleafIM.instanceMatrix.needsUpdate = true;
+      if (broadleafIM.instanceColor) broadleafIM.instanceColor.needsUpdate = true;
+
+      // 4. Tropical hibiscus / bougainvillea wild flowers
       let flIdx = 0;
       for (const [, fl] of flowers) {
         if (flIdx >= MAX_FLOWERS) break;
@@ -2782,64 +3561,91 @@
     function updateNatureNear(wx, wz, radius) {
       const span = WORLD_SIZE - 10;
 
-      // 1. Bigger & denser boulders/outcrops (strictly off sand: h >= 3.75, neighbors >= 3.20)
-      updateLayerNear(wx, wz, radius, ROCK_CELLS, span, 11, boulders, 9000, (slot) => {
+      // 1. Bigger & denser mossy boulders/outcrops (strictly off sand: h >= 3.70, neighbors >= 3.15)
+      updateLayerNear(wx, wz, radius, ROCK_CELLS, span, 11, boulders, 12000, (slot) => {
         const h = sampleHeight(slot.x, slot.z);
-        if (h < 3.75) return null;
-        if (isNearPort(slot.x, slot.z, 7.8)) return null;
-        const prob = h > 9.0 ? 0.52 : 0.34;
+        if (h < 3.70) return null;
+        if (isNearPort(slot.x, slot.z, 11.4)) return null;
+        const prob = h > 8.5 ? 0.64 : 0.44;
         if (slot.chance >= prob) return null;
-        const r = 1.6;
+        const r = 1.4;
         const minN = Math.min(
           sampleHeight(slot.x - r, slot.z),
           sampleHeight(slot.x + r, slot.z),
           sampleHeight(slot.x, slot.z - r),
           sampleHeight(slot.x, slot.z + r)
         );
-        if (minN < 3.20) return null;
+        if (minN < 3.15) return null;
         const isOutcrop = slot.sizeRoll > 0.78;
         const scaleBase = isOutcrop
-          ? 2.25 + (slot.sizeRoll - 0.78) * 6.5 // 2.25 .. 3.68 dramatic outcrops
-          : 1.05 + slot.sizeRoll * 1.45;        // 1.05 .. 2.18 solid boulders
+          ? 1.95 + (slot.sizeRoll - 0.78) * 5.2 // 1.95 .. 3.09 dramatic mossy outcrops
+          : 0.85 + slot.sizeRoll * 1.25;        // 0.85 .. 1.82 solid boulders
         return { y: h, scaleBase, isOutcrop };
       });
 
-      // 2. Wild high grass tufts in natural meadow patches (strictly off sand)
-      updateLayerNear(wx, wz, radius, GRASS_CELLS, span, 23, grassTufts, 18000, (slot) => {
+      // 1B. Scattered stone & pebble clusters (rich on slopes/ridges + subtle organic rocky coves near shore)
+      updateLayerNear(wx, wz, radius, PEBBLE_CELLS, span, 17, pebbles, MAX_PEBBLES, (slot) => {
         const h = sampleHeight(slot.x, slot.z);
-        if (h < 3.65 || h > 15.8) return null;
-        if (isNearPort(slot.x, slot.z, 7.2)) return null;
-        const patch = 0.5 + 0.5 * Math.sin(slot.x * 0.085 + Math.cos(slot.z * 0.075) * 1.4) * Math.cos(slot.z * 0.09 - slot.x * 0.03);
-        const prob = 0.22 + patch * 0.54;
+        if (h < 1.15) return null;
+        if (isNearPort(slot.x, slot.z, 10.6)) return null;
+        if (h < 3.55) {
+          // Occasional natural rocky cove clusters along upper shoreline without cluttering clean sandy beaches
+          const cove = 0.5 + 0.5 * Math.sin(slot.x * 0.055 + Math.cos(slot.z * 0.05) * 2.0) * Math.cos(slot.z * 0.06);
+          if (cove < 0.74 || slot.chance >= 0.24) return null;
+          return { y: h, scaleBase: 0.65 + slot.sizeRoll * 0.85 };
+        }
+        const prob = h > 8.5 ? 0.76 : 0.54;
         if (slot.chance >= prob) return null;
-        return { y: h, scaleBase: 0.78 + slot.sizeRoll * 0.92 };
+        return { y: h, scaleBase: 0.72 + slot.sizeRoll * 1.18 };
       });
 
-      // 3. Low tropical ferns & island bushes (strictly off sand)
+      // 2. Lush wild high grass meadows in natural waving carpets (strictly off sand)
+      updateLayerNear(wx, wz, radius, GRASS_CELLS, span, 23, grassTufts, 24000, (slot) => {
+        const h = sampleHeight(slot.x, slot.z);
+        if (h < 3.55 || h > 16.5) return null;
+        if (isNearPort(slot.x, slot.z, 10.5)) return null;
+        const patch = 0.5 + 0.5 * Math.sin(slot.x * 0.085 + Math.cos(slot.z * 0.075) * 1.4) * Math.cos(slot.z * 0.09 - slot.x * 0.03);
+        const prob = 0.52 + patch * 0.44;
+        if (slot.chance >= prob) return null;
+        return { y: h, scaleBase: 0.76 + slot.sizeRoll * 0.92 };
+      });
+
+      // 3. Double-tier tropical ferns & jungle undergrowth (strictly off sand)
       updateLayerNear(wx, wz, radius, BUSH_CELLS, span, 37, bushes, MAX_BUSHES, (slot) => {
         const h = sampleHeight(slot.x, slot.z);
-        if (h < 3.70) return null;
-        if (isNearPort(slot.x, slot.z, 7.4)) return null;
-        const prob = h > 8.0 ? 0.48 : 0.34;
+        if (h < 3.60) return null;
+        if (isNearPort(slot.x, slot.z, 10.6)) return null;
+        const prob = h > 7.5 ? 0.72 : 0.54;
         if (slot.chance >= prob) return null;
-        return { y: h, scaleBase: 0.76 + slot.sizeRoll * 0.85 };
+        return { y: h, scaleBase: 0.78 + slot.sizeRoll * 0.88 };
       });
 
-      // 4. Tropical wild flowers nestled on sunny green slopes
+      // 3B. Broadleaf elephant-ear / banana-leaf jungle canopy shrubs (strictly off sand)
+      updateLayerNear(wx, wz, radius, BROADLEAF_CELLS, span, 43, broadleafs, MAX_BROADLEAF, (slot) => {
+        const h = sampleHeight(slot.x, slot.z);
+        if (h < 3.80) return null;
+        if (isNearPort(slot.x, slot.z, 10.8)) return null;
+        const patch = 0.5 + 0.5 * Math.cos(slot.x * 0.07 - Math.sin(slot.z * 0.065) * 1.5);
+        const prob = (h > 7.5 ? 0.62 : 0.42) * (0.72 + 0.48 * patch);
+        if (slot.chance >= prob) return null;
+        return { y: h, scaleBase: 0.78 + slot.sizeRoll * 0.86 };
+      });
+
+      // 4. Tropical wild hibiscus & bougainvillea flowers on sunny green slopes
       updateLayerNear(wx, wz, radius, FLOWER_CELLS, span, 53, flowers, MAX_FLOWERS, (slot) => {
         const h = sampleHeight(slot.x, slot.z);
-        if (h < 4.10 || h > 12.2) return null;
-        if (isNearPort(slot.x, slot.z, 7.2)) return null;
-        if (slot.chance >= 0.22) return null;
-        return { y: h, scaleBase: 0.82 + slot.sizeRoll * 0.65 };
+        if (h < 3.90 || h > 13.5) return null;
+        if (isNearPort(slot.x, slot.z, 10.5)) return null;
+        if (slot.chance >= 0.42) return null;
+        return { y: h, scaleBase: 0.82 + slot.sizeRoll * 0.72 };
       });
 
       // 5. Sun-bleached coastal driftwood on dry beach sand only
       updateLayerNear(wx, wz, radius, DRIFT_CELLS, span, 71, driftwoods, MAX_DRIFTWOOD, (slot) => {
         const h = sampleHeight(slot.x, slot.z);
         if (h < 0.65 || h > 2.35) return null;
-        if (isNearPort(slot.x, slot.z, 9.0)) return null;
-        if (slot.chance >= 0.11) return null;
+        if (isNearPort(slot.x, slot.z, 12.0)) return null;
+        if (slot.chance >= 0.12) return null;
         return { y: h, scaleBase: 0.78 + slot.sizeRoll * 0.68 };
       });
     }
@@ -3015,11 +3821,14 @@
       trees.clear();
       syncPalmInstances();
       boulders.clear();
+      pebbles.clear();
       grassTufts.clear();
       bushes.clear();
+      broadleafs.clear();
       flowers.clear();
       driftwoods.clear();
       syncNatureInstances();
+      syncContactShadows();
       for (const p of ports) portsGroup.remove(p.mesh);
       ports.length = 0;
       for (const s of ships) shipsGroup.remove(s.mesh);
@@ -3196,6 +4005,7 @@
       dragState.reason = check.reason || "";
 
       validRing.visible = true;
+      validRing.scale.setScalar(dragState.kind === "port" ? 2.1 : 1.0);
       validRing.position.set(pt.x, Math.max(0.25, sampleHeight(pt.x, pt.z) + 0.25), pt.z);
       validRingMat.color.set(check.valid ? "#5ef29e" : "#ff6b62");
 
@@ -3226,7 +4036,7 @@
         mesh.position.set(d.x, Math.max(-0.2, sampleHeight(d.x, d.z) * 0.45), d.z);
         mesh.rotation.y = d.waterAngle;
         portsGroup.add(mesh);
-        ports.push({ x: d.x, z: d.z, waterAngle: d.waterAngle, mesh });
+        ports.push({ x: d.x, z: d.z, waterAngle: d.waterAngle, seed: Math.random(), mesh });
 
         const ring = new THREE.Mesh(zoneRingGeo, zoneRingMat);
         ring.position.set(d.x, 0.28, d.z);
@@ -3235,23 +4045,31 @@
         scene.add(ring);
         zoneRings.push(ring);
 
-        // Clear nearby trees, boulders & nature props overlapping dock
+        // Clear nearby trees, boulders & nature props overlapping the expanded harbor town
         for (const [, t] of trees) {
-          if (Math.hypot(t.x - d.x, t.z - d.z) < 7.5) {
+          if (Math.hypot(t.x - d.x, t.z - d.z) < 11.5) {
             t.alive = false;
             palmsDirty = true;
           }
         }
-        for (const map of [boulders, grassTufts, bushes, flowers, driftwoods]) {
+        for (const map of [boulders, driftwoods]) {
           for (const [, item] of map) {
-            if (Math.hypot(item.x - d.x, item.z - d.z) < 8.4) {
+            if (Math.hypot(item.x - d.x, item.z - d.z) < 11.5) {
+              item.alive = false;
+              natureDirty = true;
+            }
+          }
+        }
+        for (const map of [pebbles, grassTufts, bushes, broadleafs, flowers]) {
+          for (const [, item] of map) {
+            if (Math.hypot(item.x - d.x, item.z - d.z) < 10.6) {
               item.alive = false;
               natureDirty = true;
             }
           }
         }
         updatePlayButton();
-        showToast("Dock built! Drag pirate ships nearby");
+        showToast("Pirate Port built! Drag pirate ships nearby");
       } else if (d.kind === "ship" && ships.length < MAX_SHIPS) {
         const mesh = createPirateShipMesh(false);
         mesh.position.set(d.x, 0.05, d.z);
@@ -4524,7 +5342,8 @@
 
       flushDirtyTerrain();
 
-      // Update water & dedicated shoreline foam shader time
+      // Update terrain, water & dedicated shoreline foam shader time
+      terrainMat.uniforms.uTime.value = t;
       waterMat.uniforms.uTime.value = t;
       foamMat.uniforms.uTime.value = t;
 
@@ -4611,10 +5430,11 @@
         }
       }
       for (const k of toRemove) trees.delete(k);
+      const shadowsNeedSync = palmsDirty || natureDirty;
       if (palmsDirty) syncPalmInstances();
 
-      // Animate instanced boulders & tropical nature props popping in / shrinking out cleanly
-      for (const map of [boulders, grassTufts, bushes, flowers, driftwoods]) {
+      // Animate instanced boulders, scattered stones & lush tropical foliage popping in / shrinking out cleanly
+      for (const map of [boulders, pebbles, grassTufts, bushes, broadleafs, flowers, driftwoods]) {
         const rem = [];
         for (const [k, item] of map) {
           if (item.alive) {
@@ -4634,7 +5454,28 @@
         }
         for (const k of rem) map.delete(k);
       }
+      const needShadowsAfter = shadowsNeedSync || natureDirty;
       if (natureDirty) syncNatureInstances();
+      if (needShadowsAfter) syncContactShadows();
+
+      // Animate placed Pirate Ports: lighthouse beacon pulse, harbor flag flutter & moored rowboat bob
+      for (const p of ports) {
+        const ud = p.mesh.userData;
+        const ph = (p.seed || 0) * 6.28;
+        if (ud.flag) {
+          ud.flag.rotation.y = Math.sin(t * 5.2 + ph) * 0.24;
+        }
+        if (ud.beaconGlow) {
+          const glowPulse = 0.92 + Math.sin(t * 2.6 + ph) * 0.22;
+          ud.beaconGlow.scale.setScalar(glowPulse);
+          ud.beaconGlow.material.opacity = 0.22 + (glowPulse - 0.7) * 0.45;
+        }
+        if (ud.rowboat) {
+          ud.rowboat.position.y = 0.05 + Math.sin(t * 2.1 + ph) * 0.12;
+          ud.rowboat.rotation.z = Math.sin(t * 1.6 + ph) * 0.07;
+          ud.rowboat.rotation.x = Math.cos(t * 1.8 + ph) * 0.04;
+        }
+      }
 
       // Animate all ships (player + enemy): sailing, bobbing, flags, and sinking
       for (const s of [...ships, ...enemies]) {
